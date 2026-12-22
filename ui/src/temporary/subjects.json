@@ -1,0 +1,343 @@
+{
+  "subjects": [
+    {
+      "id": "dsa",
+      "name": "Data Structures and Algorithms"
+    },
+    {
+      "id": "prob",
+      "name": "Probability and Statistics"
+    },
+    {
+      "id": "disc",
+      "name": "Discrete Structures"
+    },
+    {
+      "id": "elec",
+      "name": "Electrical Sciences"
+    }
+  ],
+  "notes": [
+    {
+      "id": "arrays",
+      "subjectId": "dsa",
+      "name": "Arrays",
+      "text": "Values stored side by side in memory, so any position can be read in one step.\n\n## Remember\n\n- Reading any position takes one step.\n- Inserting at the front moves every later value.\n- The size is usually fixed when it is created."
+    },
+    {
+      "id": "recursion",
+      "subjectId": "dsa",
+      "name": "Recursion",
+      "text": "A function that solves a problem by calling itself on a smaller one, until the problem is small enough to answer directly.\n\n## Remember\n\n- Every recursive function needs a case that stops it.\n- Each call must work on a smaller problem.\n- Waiting calls use memory.\n\n```\ndef count_down(n):\n    if n == 0:\n        return\n    count_down(n - 1)\n```"
+    },
+    {
+      "id": "big-o",
+      "subjectId": "dsa",
+      "name": "Big-O",
+      "text": "A way to describe how the number of steps grows with the input, ignoring constants and smaller terms.\n\n## Remember\n\n- Keep the fastest-growing term and drop its constant.\n- One pass over the input is **O(n)**.\n- Halving the input each step is **O(log n)**."
+    },
+    {
+      "id": "linked-lists",
+      "subjectId": "dsa",
+      "name": "Linked lists",
+      "text": "A chain of nodes where each one holds a value and a link to the next.\n\n## Remember\n\n- Inserting after a node you hold is **O(1)**.\n- Reaching a position is **O(n)**.\n- Set the new node’s link first, or you lose the rest of the list.\n\n```\nnew.next = node.next\nnode.next = new\n```\n\n## Builds on\n\n[[Arrays]], [[Big-O]]"
+    },
+    {
+      "id": "stacks",
+      "subjectId": "dsa",
+      "name": "Stacks",
+      "text": "A collection where the last item in is the first one out.\n\n## Remember\n\n- Push and pop both happen at the top.\n- Recursive calls wait on a stack.\n- Undo in a text editor works this way.\n\n## Builds on\n\n[[Linked lists]]"
+    },
+    {
+      "id": "recurrences",
+      "subjectId": "dsa",
+      "name": "Recurrences",
+      "text": "An equation that gives the cost of a problem in terms of the cost of smaller versions of it.\n\n## Remember\n\n- Halving the problem gives log₂ n levels.\n- If each level costs n, the total is **O(n log n)**.\n- Always state the smallest case.\n\n## Builds on\n\n[[Recursion]], [[Big-O]]"
+    },
+    {
+      "id": "sample-space",
+      "subjectId": "prob",
+      "name": "Sample space",
+      "text": "The set of every outcome an experiment can have.\n\n## Remember\n\n- Two coin tosses have four outcomes.\n- An event is a subset of it."
+    },
+    {
+      "id": "conditional-probability",
+      "subjectId": "prob",
+      "name": "Conditional probability",
+      "text": "The chance of one event once you know another has happened.\n\n## Remember\n\n- `P(A|B) = P(A and B) / P(B)`.\n- It needs P(B) to be more than zero.\n\n## Builds on\n\n[[Sample space]]"
+    },
+    {
+      "id": "bayes-theorem",
+      "subjectId": "prob",
+      "name": "Bayes’ theorem",
+      "text": "A way to turn P(B|A) into P(A|B).\n\n## Remember\n\n- `P(A|B) = P(B|A) P(A) / P(B)`.\n- Rare conditions stay unlikely even after a positive test.\n\n## Builds on\n\n[[Conditional probability]]"
+    },
+    {
+      "id": "random-variables",
+      "subjectId": "prob",
+      "name": "Random variables",
+      "text": "A number assigned to each outcome of an experiment.\n\n## Remember\n\n- Discrete ones take separate values.\n- Continuous ones are described by a density.\n\n## Builds on\n\n[[Sample space]]"
+    },
+    {
+      "id": "propositions",
+      "subjectId": "disc",
+      "name": "Propositions",
+      "text": "Statements that are either true or false.\n\n## Remember\n\n- Combine them with and, or, not.\n- “If p then q” is false only when p is true and q is false."
+    },
+    {
+      "id": "induction",
+      "subjectId": "disc",
+      "name": "Induction",
+      "text": "Prove the first case, then prove each case from the one before it.\n\n## Remember\n\n- You need both the base case and the step.\n- It matches how recursive functions stop.\n\n## Builds on\n\n[[Propositions]], [[Recursion]]"
+    },
+    {
+      "id": "sets",
+      "subjectId": "disc",
+      "name": "Sets",
+      "text": "A collection of distinct things, with no order.\n\n## Remember\n\n- A set of n items has 2ⁿ subsets.\n- Union joins two sets. Intersection keeps what they share."
+    },
+    {
+      "id": "ohms-law",
+      "subjectId": "elec",
+      "name": "Ohm’s law",
+      "text": "The voltage across a resistor is its current times its resistance.\n\n## Remember\n\n- `V = IR`.\n- Power is `P = VI`."
+    },
+    {
+      "id": "kirchhoffs-laws",
+      "subjectId": "elec",
+      "name": "Kirchhoff’s laws",
+      "text": "Currents into a node sum to zero, and so do voltages around a loop.\n\n## Remember\n\n- Use the current law for nodes.\n- Use the voltage law for loops.\n\n## Builds on\n\n[[Ohm’s law]]"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "queues",
+      "subjectId": "dsa",
+      "name": "Queues",
+      "text": "A collection where the first item in is the first one out.\n\n## Remember\n\n- Add at the back, remove from the front.\n- Keep links to both ends so both moves are **O(1)**.\n- Level-by-level tree walks use one.\n\n## Builds on\n\n[[Linked lists]]"
+    },
+    {
+      "id": "merge-sort",
+      "subjectId": "dsa",
+      "name": "Merge sort",
+      "text": "Sort each half of a list separately, then merge the two sorted halves.\n\n## Remember\n\n- Merging two sorted lists of n items in total is **O(n)**.\n- The recurrence is `T(n) = 2T(n/2) + n`.\n- It needs a second array.\n\n## Builds on\n\n[[Arrays]], [[Recurrences]]"
+    },
+    {
+      "id": "binary-trees",
+      "subjectId": "dsa",
+      "name": "Binary trees",
+      "text": "Nodes linked downwards from one root, each with at most a left and a right child.\n\n## Remember\n\n- Every child is the root of a smaller tree.\n- A node with no children is a leaf.\n- A full tree with three levels has seven nodes.\n\n## Builds on\n\n[[Linked lists]], [[Recursion]]"
+    },
+    {
+      "id": "binary-search-trees",
+      "subjectId": "dsa",
+      "name": "Binary search trees",
+      "text": "A binary tree where smaller keys go left and larger keys go right of every node.\n\n## Remember\n\n- Searching costs the height of the tree.\n- Sorted input turns it into a list.\n- In-order traversal reads the keys in order.\n\n## Builds on\n\n[[Binary trees]]"
+    },
+    {
+      "id": "heaps",
+      "subjectId": "dsa",
+      "name": "Heaps",
+      "text": "A binary tree, packed into an array, where every parent is at least as large as its children.\n\n## Remember\n\n- The largest item is always the root.\n- Counting from 1, the children of i are at 2i and 2i + 1.\n- Removing the largest is **O(log n)**.\n\n## Builds on\n\n[[Binary trees]], [[Arrays]]"
+    },
+    {
+      "id": "hash-tables",
+      "subjectId": "dsa",
+      "name": "Hash tables",
+      "text": "An array of buckets where a function of the key decides which bucket to look in.\n\n## Remember\n\n- Load factor is keys divided by buckets.\n- Chaining keeps colliding keys in a linked list.\n- Search is **O(1)** on average and **O(n)** at worst.\n\n## Builds on\n\n[[Arrays]], [[Linked lists]]"
+    },
+    {
+      "id": "expected-value",
+      "subjectId": "prob",
+      "name": "Expected value",
+      "text": "The average of a random variable, weighted by probability.\n\n## Remember\n\n- A fair die has an expected value of 3.5.\n- It is linear: `E[X + Y] = E[X] + E[Y]`.\n\n## Builds on\n\n[[Random variables]]"
+    },
+    {
+      "id": "variance",
+      "subjectId": "prob",
+      "name": "Variance",
+      "text": "How far a random variable tends to be from its average.\n\n## Remember\n\n- `Var(X) = E[X²] − E[X]²`.\n- Its square root is the standard deviation.\n\n## Builds on\n\n[[Expected value]]"
+    },
+    {
+      "id": "binomial-distribution",
+      "subjectId": "prob",
+      "name": "Binomial distribution",
+      "text": "The number of successes in a fixed number of independent trials.\n\n## Remember\n\n- Its mean is np.\n- Its variance is np(1 − p).\n\n## Builds on\n\n[[Random variables]], [[Variance]]"
+    },
+    {
+      "id": "normal-distribution",
+      "subjectId": "prob",
+      "name": "Normal distribution",
+      "text": "The bell-shaped curve set by a mean and a standard deviation.\n\n## Remember\n\n- About 68% lies within one standard deviation.\n- Subtract the mean and divide by the standard deviation to use tables.\n\n## Builds on\n\n[[Variance]]"
+    },
+    {
+      "id": "relations",
+      "subjectId": "disc",
+      "name": "Relations",
+      "text": "A set of pairs saying which things are connected.\n\n## Remember\n\n- An equivalence relation is reflexive, symmetric and transitive.\n- A function is a relation with one output per input.\n\n## Builds on\n\n[[Sets]]"
+    },
+    {
+      "id": "graphs",
+      "subjectId": "disc",
+      "name": "Graphs",
+      "text": "Vertices joined by edges.\n\n## Remember\n\n- The degrees add up to twice the number of edges.\n- A tree with n vertices has n − 1 edges.\n\n## Builds on\n\n[[Relations]]"
+    },
+    {
+      "id": "graph-colouring",
+      "subjectId": "disc",
+      "name": "Graph colouring",
+      "text": "Give vertices colours so no edge joins two of the same.\n\n## Remember\n\n- A bipartite graph needs two colours.\n- Exam timetables are a colouring problem.\n\n## Builds on\n\n[[Graphs]]"
+    },
+    {
+      "id": "superposition",
+      "subjectId": "elec",
+      "name": "Superposition",
+      "text": "In a linear circuit, add up the effect of each source on its own.\n\n## Remember\n\n- Replace other voltage sources with wires.\n- Replace other current sources with gaps.\n\n## Builds on\n\n[[Kirchhoff’s laws]]"
+    },
+    {
+      "id": "thevenins-theorem",
+      "subjectId": "elec",
+      "name": "Thevenin’s theorem",
+      "text": "Any linear two-terminal circuit acts like one source and one resistor.\n\n## Remember\n\n- The voltage is the open-circuit voltage.\n- Switch independent sources off to find the resistance.\n\n## Builds on\n\n[[Superposition]]"
+    }
+  ],
+  "resources": [
+    {
+      "id": "dsa-1-0",
+      "subjectId": "dsa",
+      "name": "CS F211 handout.pdf",
+      "addedBy": "you"
+    },
+    {
+      "id": "dsa-1-1",
+      "subjectId": "dsa",
+      "name": "Lecture 1 slides.pdf",
+      "addedBy": "you"
+    },
+    {
+      "id": "dsa-2-0",
+      "subjectId": "dsa",
+      "name": "Lecture 4 slides.pdf",
+      "addedBy": "you"
+    },
+    {
+      "id": "dsa-2-1",
+      "subjectId": "dsa",
+      "name": "Pointer practice sheet.pdf",
+      "addedBy": "agent"
+    },
+    {
+      "id": "dsa-3-0",
+      "subjectId": "dsa",
+      "name": "Tutorial 3.pdf",
+      "addedBy": "you"
+    },
+    {
+      "id": "prob-1-0",
+      "subjectId": "prob",
+      "name": "Ross chapter 3.pdf",
+      "addedBy": "you"
+    },
+    {
+      "id": "prob-2-0",
+      "subjectId": "prob",
+      "name": "Tutorial 5.pdf",
+      "addedBy": "you"
+    },
+    {
+      "id": "disc-1-0",
+      "subjectId": "disc",
+      "name": "Rosen chapter 1.pdf",
+      "addedBy": "you"
+    },
+    {
+      "id": "elec-1-0",
+      "subjectId": "elec",
+      "name": "Lab manual.pdf",
+      "addedBy": "you"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "dsa-linked-lists",
+      "subjectId": "dsa",
+      "name": "Teach me linked lists",
+      "exchanges": [
+        {
+          "id": "dsa-linked-lists-1",
+          "question": "Teach me linked lists",
+          "agentName": "Demo",
+          "answer": "A chain of nodes where each one holds a value and a link to the next.\n\n- Inserting after a node you hold is **O(1)**.\n- Reaching a position is **O(n)**.\n- Set the new node’s link first, or you lose the rest of the list.\n\n```\nnew.next = node.next\nnode.next = new\n```",
+          "noteId": "linked-lists"
+        }
+      ]
+    },
+    {
+      "id": "dsa-big-o",
+      "subjectId": "dsa",
+      "name": "Teach me Big-O",
+      "exchanges": [
+        {
+          "id": "dsa-big-o-1",
+          "question": "Teach me Big-O",
+          "agentName": "Demo",
+          "answer": "A way to describe how the number of steps grows with the input, ignoring constants and smaller terms.\n\n- Keep the fastest-growing term and drop its constant.\n- One pass over the input is **O(n)**.\n- Halving the input each step is **O(log n)**.",
+          "noteId": "big-o"
+        }
+      ]
+    },
+    {
+      "id": "prob-sample-space",
+      "subjectId": "prob",
+      "name": "Teach me sample space",
+      "exchanges": [
+        {
+          "id": "prob-sample-space-1",
+          "question": "Teach me sample space",
+          "agentName": "Demo",
+          "answer": "The set of every outcome an experiment can have.\n\n- Two coin tosses have four outcomes.\n- An event is a subset of it.",
+          "noteId": "sample-space"
+        }
+      ]
+    },
+    {
+      "id": "disc-propositions",
+      "subjectId": "disc",
+      "name": "Teach me propositions",
+      "exchanges": [
+        {
+          "id": "disc-propositions-1",
+          "question": "Teach me propositions",
+          "agentName": "Demo",
+          "answer": "Statements that are either true or false.\n\n- Combine them with and, or, not.\n- “If p then q” is false only when p is true and q is false.",
+          "noteId": "propositions"
+        }
+      ]
+    },
+    {
+      "id": "elec-ohms-law",
+      "subjectId": "elec",
+      "name": "Teach me Ohm’s law",
+      "exchanges": [
+        {
+          "id": "elec-ohms-law-1",
+          "question": "Teach me Ohm’s law",
+          "agentName": "Demo",
+          "answer": "The voltage across a resistor is its current times its resistance.\n\n- `V = IR`.\n- Power is `P = VI`.",
+          "noteId": "ohms-law"
+        }
+      ]
+    }
+  ],
+  "knownNoteIds": [
+    "arrays",
+    "recursion",
+    "big-o",
+    "linked-lists",
+    "sample-space",
+    "conditional-probability",
+    "propositions",
+    "sets",
+    "ohms-law"
+  ]
+}

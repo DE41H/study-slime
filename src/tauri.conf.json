@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "study-slime",
+  "productName": "StudySlime",
   "version": "0.1.0",
   "identifier": "org.duckdns.dxxxh.studyslime",
   "build": {
@@ -10,11 +10,15 @@
     "frontendDist": "../ui/dist"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
-        "title": "study-slime",
+        "title": "StudySlime",
         "width": 800,
-        "height": 600
+        "height": 600,
+        "minWidth": 640,
+        "minHeight": 480,
+        "decorations": false
       }
     ],
     "security": {
