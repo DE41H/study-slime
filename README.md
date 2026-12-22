@@ -42,7 +42,9 @@ make dev
 
 `make build` creates installers for the system you run it on. Without `make`, run the commands in the [Makefile](Makefile) directly.
 
-`bun run --cwd ui check` runs the type checker and linter, and every build runs it first. New packages are pinned to exact versions that are at least three days old, and their install scripts are skipped.
+`make check` runs the type checker and linters for the interface and the Rust app. Builds run only the interface checks, so run it before committing. The Rust rules forbid `unsafe` and reject code that can panic, such as `unwrap()`.
+
+New interface packages are pinned to exact versions that are at least three days old, and their install scripts are skipped.
 
 - `ui/` holds the React interface, its packages, and its build, type and lint settings.
 - `src/` holds the Rust app: its code, window settings, permissions and icons.
