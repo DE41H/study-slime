@@ -1,5 +1,8 @@
-graphify/.graphify_python
-graphify/.graphify_root
-graphify/manifest.json
-graphify/cost.json
+node_modules/
+dist/
+target/
+gen/
+graphify/.graphify_[pr]*
 graphify/cache/
+graphify/cost.json
+graphify/manifest.json
