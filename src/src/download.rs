@@ -13,7 +13,7 @@ use ureq::{
     },
 };
 
-use crate::library::LARGEST_RESOURCE;
+use crate::{library::LARGEST_RESOURCE, media_type};
 
 const MOST_REDIRECTS: u32 = 5;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -91,18 +91,22 @@ pub fn fetch(url: &str) -> Result<Download, String> {
         return Err(explain(&Error::StatusCode(response.status().as_u16())));
     }
     let body = response.body_mut();
-    let media_type = body
-        .mime_type()
-        .unwrap_or("application/octet-stream")
-        .to_owned();
+    let declared = body.mime_type().map(str::to_lowercase);
+    let charset = body.charset().map(str::to_owned);
     let limit = u64::try_from(LARGEST_RESOURCE).map_err(|error| error.to_string())?;
     let content = body
         .with_config()
         .limit(limit)
         .read_to_vec()
         .map_err(|error| explain(&error))?;
+    let address = url.parse::<Uri>().map_err(|error| error.to_string())?;
     Ok(Download {
-        media_type,
+        media_type: media_type::of_download(
+            address.path(),
+            declared.as_deref(),
+            charset.as_deref(),
+            &content,
+        ),
         content,
     })
 }

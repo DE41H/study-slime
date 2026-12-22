@@ -7,7 +7,7 @@ These replace the one-handout, lesson-by-lesson interface described in the [PRD]
 ### Structure
 
 - The app is called **StudySlime**. The app icon stands in for the name in the top left.
-- A thin sidebar of icons opens **New chat**, **Subjects** and **Knowledge graph**, with **Settings** at the bottom.
+- A thin sidebar of icons opens **New chat**, **Subjects** and **Knowledge graph**, with **Auto import** and **Settings** at the bottom.
 - **New chat** starts a general chat that belongs to no subject. Every past chat is listed by name on the right.
 - A general chat that turns out to be about a subject is added to that subject's sessions automatically, and the chat says so.
 - **Settings** is where AI providers are added, by API key for online ones. Claude Code, Codex and Ollama run on the student's computer and need no key.
@@ -61,6 +61,9 @@ Decided on 2026-12-22, when the sample data was replaced.
 - Everything is kept in the SQLite database, including the contents of added files. Removing a resource deletes its contents too.
 - The first tables, for handouts, concepts and lessons, were never used, so a migration replaced them with subjects, notes, resources, passages, sessions, exchanges and agents.
 - The interface reads the text of each added file and saves it as searchable passages. PDFs, web pages and plain text can be read. Other files, and scanned PDFs without text, can be opened but not searched by agents.
+- If a file can't be opened for reading, the error is shown and the file is tried again when the app next starts.
+- Text files and web pages are read in the encoding they declare, or UTF-8.
+- If a student and an agent change the same note at once, both changes are kept. Where they changed the same part, the student's version comes first, followed by the agent's.
 - The knowledge graph is the notes and the links between them. It has no tables of its own.
 
 **Providers**
@@ -69,8 +72,8 @@ Decided on 2026-12-22, when the sample data was replaced.
 - Adding a provider checks the key, or that the tool is installed and signed in, before saving it.
 - Claude Code and Codex run as the student's own installed and signed-in copies. StudySlime never sees their sign-in.
 - Agents work through the same tools whichever provider they use. Claude Code and Codex reach them by starting StudySlime with `serve-tools`, which speaks the Model Context Protocol.
-- Each API provider's teaching and fast models are named in `src/src/providers/api.rs`, so they need updating when a provider retires one. Claude Code follows its own newest Opus and Haiku, Codex uses its default model, and Ollama uses the largest or smallest installed model that can use tools.
-- OpenAI is reached through its Responses API, Claude through its Messages API, and the rest through the chat completions format they share.
+- Each API provider's teaching and fast models are named in `src/src/providers/api.rs`, so they need updating when a provider retires one. Claude Code follows its own newest Opus and Haiku, Codex uses its default model, and Ollama uses the largest or smallest installed model that can use tools. Ollama is asked for a 16,384-token context, because its small default cuts off the instructions, and it gets less of the earlier chat.
+- OpenAI is reached through its Responses API, Claude through its Messages API, Ollama through its own chat API, and the rest through the chat completions format they share.
 - The earlier messages in a chat are sent as one transcript, so any provider can take over a chat from another.
 - If Claude's API declines a message, Anthropic's own default fallback model is allowed to answer it.
 
@@ -79,7 +82,9 @@ Decided on 2026-12-22, when the sample data was replaced.
 - Claude Code, Codex and Ollama are tried before any provider with an API key, to keep costs down. Within each group, the best fit goes first.
 - A short follow-up in a chat gets the provider's fast model. Everything else gets its teaching model.
 - A temporary error is retried twice, briefly, before moving to the next provider.
+- Every change an agent saves is recorded with its message. A retry, or the next provider, is told what is already saved so it doesn't repeat it.
 - Most providers don't report their remaining usage, so it is learned from their errors. A rate-limited provider rests for as long as it asks, or one minute. One that is out of credit rests for an hour. Rests are forgotten when the app closes.
+- Closing the app stops any agent that is still running. Only one copy of the app can be open at a time.
 - If every provider fails, or the app closes before an answer, the message stays in the chat with the reason and a **Try again** button.
 
 **Teaching**
@@ -87,11 +92,22 @@ Decided on 2026-12-22, when the sample data was replaced.
 - Quizzes and lesson order from the PRD are part of the agents' instructions, not separate screens. Agents teach prerequisites first, set a few hard questions, and mark a note as known once the student answers well. Students can still mark one themselves.
 - Agents wrap technical terms as `{{term}}`. The app underlines them, and clicking one asks "What’s this?" in the chat. This replaces the PRD's "I don't know this term" button.
 - Agents can add notes, and change part of one, but can't delete them.
-- Agents find resources by adding a web address, which the app downloads. Only public `https` addresses are allowed, up to 50 MB.
+- Agents find resources by suggesting a web address. The suggestion shows its full address under the reply, and nothing is downloaded until the student clicks **Download and add**. This stops a malicious file from making an agent send the student's notes out inside an address. Only public `https` addresses are allowed, up to 50 MB.
 - The agent files a general chat into an existing subject. To move a chat, drag it in the chat list onto a subject or **General**. Its notes stay where they are, and agents never move a chat the student has placed. There is no way to move one with the keyboard yet.
+
+**Auto import**
+
+- **Auto import**, above **Settings**, adds many files at once. The student chooses a folder and everything inside it is scanned. It never scans the whole computer, so private files elsewhere are never looked at.
+- The scan looks for PDF, Markdown, text, LaTeX, reStructuredText, web page and Jupyter notebook files. It skips hidden files and folders, shortcuts to other places, code package folders such as `node_modules`, empty files, files over 50 MB, and files already in the library with the same name and size.
+- A folder with more than 2,000 such files is refused, and the student is asked to choose a smaller one.
+- An AI provider picks the study material and sorts it into subjects, using existing subjects where they fit. It is sent only file and folder names, starting from the chosen folder, plus the names of existing subjects. It gets no tools and never sees the contents at this step. Names are sent 150 at a time, to the provider's fast model.
+- Nothing is added until the student has reviewed the list, grouped by subject, and unticked what they don't want. Private files can still be in the chosen folder, and agents can read anything in the library.
+- Added files are copied into the library and read for searching like any other resource. The originals aren't changed. Missing subjects are created. If a file fails, the rest are still added and the failure is shown.
+- Sorting by local rules alone was rejected because names and folders vary too much, and adding straight away was rejected because mistakes are slow to undo.
 
 **Packages**
 
+- `rfd` opens the system's folder chooser, because the web view can't choose folders on Linux or Mac.
 - `ureq` makes the web requests, `keyring` reaches the system keychain, and `serde` and `serde_json` read and write JSON. `pdfjs-dist` reads PDFs, and `react-markdown` with `remark-gfm` displays notes and replies.
 - Formulas have no package of their own, so agents write them in plain text.
 

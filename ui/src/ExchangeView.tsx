@@ -6,6 +6,7 @@ import { Markdown } from "./Markdown";
 import { PageLink } from "./PageLink";
 import { openSession } from "./study";
 import { SubjectLink } from "./SubjectLink";
+import { SuggestionView } from "./SuggestionView";
 import { useStudy } from "./useStudy";
 
 function TaughtNote({ noteId }: { noteId: number }) {
@@ -58,6 +59,7 @@ function Reply({ exchange }: { exchange: Exchange }) {
 }
 
 export function ExchangeView({ exchange }: { exchange: Exchange }) {
+  const { suggestions } = useStudy().state;
   const { question, answer, agentName, noteId, addedToSubjectId } = exchange;
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -71,6 +73,11 @@ export function ExchangeView({ exchange }: { exchange: Exchange }) {
         <Reply exchange={exchange} />
       </div>
       {noteId !== null && <TaughtNote noteId={noteId} />}
+      {suggestions
+        .filter(({ exchangeId }) => exchangeId === exchange.id)
+        .map((suggestion) => (
+          <SuggestionView key={suggestion.id} suggestion={suggestion} />
+        ))}
       {agentName !== null && (
         <small>
           {agentName}

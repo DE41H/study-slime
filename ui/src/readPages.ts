@@ -1,4 +1,5 @@
 import { kindOf } from "./mediaType";
+import { textOf } from "./textOf";
 
 function tidyLines(text: string): string {
   return text
@@ -27,8 +28,6 @@ async function readPdf(content: ArrayBuffer): Promise<string[]> {
         return tidyLines(pieces.join(""));
       }),
     );
-  } catch {
-    return [];
   } finally {
     worker.destroy();
   }
@@ -57,9 +56,9 @@ export async function readPages(content: ArrayBuffer, mediaType: string): Promis
     case "pdf":
       return readPdf(content);
     case "html":
-      return [readHtml(new TextDecoder().decode(content))];
+      return [readHtml(textOf(content, mediaType))];
     case "text":
-      return [new TextDecoder().decode(content)];
+      return [textOf(content, mediaType)];
     case "image":
     case "other":
       return [];

@@ -2,7 +2,7 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{Value, json};
 
-use crate::tools::{self, Toolbox};
+use crate::tools::Toolbox;
 
 const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -49,7 +49,8 @@ fn respond(line: &str, toolbox: &Toolbox) -> Option<Value> {
         }
         "ping" => json!({}),
         "tools/list" => {
-            let tools: Vec<Value> = tools::all()
+            let tools: Vec<Value> = toolbox
+                .tools()
                 .into_iter()
                 .map(|tool| {
                     json!({

@@ -1,16 +1,19 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use diesel::{
     QueryResult,
+    dsl::sql,
     prelude::*,
     result::{DatabaseErrorKind, Error},
+    sql_types::BigInt,
 };
 use serde::Serialize;
 
 use crate::{
     database::Problem,
+    merge::merged,
     providers::PROVIDERS,
-    schema::{agents, exchanges, notes, resources, sessions, subjects},
+    schema::{agents, exchanges, notes, resources, sessions, subjects, suggestions},
 };
 
 pub const LARGEST_RESOURCE: usize = 50 * 1024 * 1024;
@@ -55,6 +58,16 @@ struct Exchange {
     added_to_subject_id: Option<i32>,
 }
 
+#[derive(Serialize, Queryable)]
+#[serde(rename_all = "camelCase")]
+pub struct Suggestion {
+    id: i32,
+    exchange_id: i32,
+    pub subject_id: i32,
+    pub name: String,
+    pub url: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Session {
@@ -86,6 +99,7 @@ pub struct Library {
     notes: Vec<Note>,
     resources: Vec<Resource>,
     sessions: Vec<Session>,
+    suggestions: Vec<Suggestion>,
     agents: Vec<Agent>,
     providers: Vec<AvailableProvider>,
 }
@@ -100,7 +114,7 @@ pub struct NewResource<'a> {
     pub content: &'a [u8],
 }
 
-fn valid_name(name: &str) -> Result<&str, Problem> {
+pub fn valid_name(name: &str) -> Result<&str, Problem> {
     let name = name.trim();
     if name.is_empty() {
         return Err("Enter a name.".into());
@@ -143,6 +157,13 @@ fn load_sessions(connection: &mut SqliteConnection) -> QueryResult<Vec<Session>>
         .collect())
 }
 
+pub fn agent_ids(connection: &mut SqliteConnection) -> QueryResult<Vec<String>> {
+    agents::table
+        .select(agents::id)
+        .order(agents::id)
+        .load(connection)
+}
+
 fn load_agents(connection: &mut SqliteConnection) -> QueryResult<Vec<Agent>> {
     Ok(agents::table
         .order(agents::id)
@@ -169,6 +190,7 @@ pub fn load(connection: &mut SqliteConnection) -> Result<Library, Problem> {
                 .order(resources::id)
                 .load(connection)?,
             sessions: load_sessions(connection)?,
+            suggestions: suggestions::table.order(suggestions::id).load(connection)?,
             agents: load_agents(connection)?,
             providers: PROVIDERS
                 .iter()
@@ -193,6 +215,14 @@ pub fn subject_name(connection: &mut SqliteConnection, id: i32) -> Result<String
         .first(connection)
         .optional()?
         .ok_or_else(|| "That subject doesn't exist. Choose one from your subjects.".into())
+}
+
+pub fn subject_id_named(connection: &mut SqliteConnection, name: &str) -> QueryResult<Option<i32>> {
+    subjects::table
+        .filter(subjects::name.eq(name))
+        .select(subjects::id)
+        .first(connection)
+        .optional()
 }
 
 pub fn add_subject(connection: &mut SqliteConnection, name: &str) -> Result<i32, Problem> {
@@ -255,6 +285,18 @@ pub fn edit_note(connection: &mut SqliteConnection, id: i32, text: &str) -> Resu
     Ok(())
 }
 
+pub fn save_typed_note(
+    connection: &mut SqliteConnection,
+    id: i32,
+    base: &str,
+    text: &str,
+) -> Result<(), Problem> {
+    connection.immediate_transaction(|connection| {
+        let stored = note(connection, id)?.text;
+        edit_note(connection, id, &merged(base, &stored, text))
+    })
+}
+
 pub fn mark_known(connection: &mut SqliteConnection, id: i32) -> Result<(), Problem> {
     note(connection, id)?;
     diesel::update(notes::table.find(id))
@@ -315,6 +357,54 @@ pub fn remove_resource(connection: &mut SqliteConnection, id: i32) -> Result<(),
     resource(connection, id)?;
     diesel::delete(resources::table.find(id)).execute(connection)?;
     Ok(())
+}
+
+pub fn suggest_resource(
+    connection: &mut SqliteConnection,
+    exchange_id: i32,
+    subject_id: i32,
+    name: &str,
+    url: &str,
+) -> Result<(), Problem> {
+    let name = valid_name(name)?;
+    subject_name(connection, subject_id)?;
+    diesel::insert_into(suggestions::table)
+        .values((
+            suggestions::exchange_id.eq(exchange_id),
+            suggestions::subject_id.eq(subject_id),
+            suggestions::name.eq(name),
+            suggestions::url.eq(url),
+        ))
+        .execute(connection)?;
+    Ok(())
+}
+
+pub fn suggestion(connection: &mut SqliteConnection, id: i32) -> Result<Suggestion, Problem> {
+    suggestions::table
+        .find(id)
+        .first(connection)
+        .optional()?
+        .ok_or_else(|| "That suggestion was already added.".into())
+}
+
+pub fn accept_suggestion(
+    connection: &mut SqliteConnection,
+    id: i32,
+    resource: &NewResource,
+) -> Result<(), Problem> {
+    connection.immediate_transaction(|connection| {
+        suggestion(connection, id)?;
+        add_resource(connection, resource)?;
+        diesel::delete(suggestions::table.find(id)).execute(connection)?;
+        Ok(())
+    })
+}
+
+pub fn stored_files(connection: &mut SqliteConnection) -> QueryResult<HashSet<(String, i64)>> {
+    resources::table
+        .select((resources::name, sql::<BigInt>("length(content)")))
+        .load(connection)
+        .map(HashSet::from_iter)
 }
 
 pub fn save_agent(

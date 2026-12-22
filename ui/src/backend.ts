@@ -1,4 +1,4 @@
-import type { Library } from "./library";
+import type { ChosenSubject, FolderScan, Library } from "./library";
 
 export type WindowAction = "close" | "minimize" | "toggleMaximize";
 
@@ -47,8 +47,8 @@ export const backend = {
   addSubject: async (name: string) => run<number>("add_subject", { name }),
   addNote: async (subjectId: number, name: string) =>
     run<number>("add_note", { subjectId, name }),
-  editNote: async (noteId: number, text: string) =>
-    run<null>("edit_note", { noteId, text }),
+  editNote: async (noteId: number, base: string, text: string) =>
+    run<null>("edit_note", { noteId, base, text }),
   markKnown: async (noteId: number) => run<null>("mark_known", { noteId }),
   addResource: async (
     subjectId: number,
@@ -67,6 +67,12 @@ export const backend = {
     run<null>("index_resource", { resourceId, pages }),
   removeResource: async (resourceId: number) =>
     run<null>("remove_resource", { resourceId }),
+  addSuggestion: async (suggestionId: number) =>
+    run<null>("add_suggestion", { suggestionId }),
+  chooseFolder: async () => run<string | null>("choose_folder"),
+  scanFolder: async (folder: string) => run<FolderScan>("scan_folder", { folder }),
+  importFiles: async (subjects: ChosenSubject[]) =>
+    run<{ added: number; problems: string[] }>("import_files", { subjects }),
   ask: async (sessionId: number | null, subjectId: number | null, question: string) =>
     run<{ sessionId: number; exchangeId: number }>("ask", {
       sessionId,

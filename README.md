@@ -13,6 +13,8 @@ AI tools remember your files, but *not which concepts you understand*.
 
 **Add** a subject and its resources, such as a course handout, slides or a textbook chapter as a PDF.
 
+**Import** a whole folder with *Auto import*. An agent sorts the study material in it into subjects, and you choose what to keep.
+
 **Learn** by chatting. Agents teach from your resources, in order, and explain *prerequisites first*.
 
 **Prove it** with a few hard questions, or mark a note as known yourself.
@@ -29,7 +31,7 @@ Add at least one AI provider in **Settings**:
 - **Ollama**, with a model that supports tools.
 - **Claude, OpenAI, Google Gemini, Mistral, DeepSeek, xAI Grok, Groq or OpenRouter**, with your own API key. Your provider charges for its use. Keys are kept in your system keychain.
 
-Add several and StudySlime picks the best one for each message. Your messages, and the parts of your resources and notes an agent reads, are sent to the provider that answers.
+Add several and StudySlime picks the best one for each message. Your messages, and the parts of your resources and notes an agent reads, are sent to the provider that answers. Auto import sends the names of the files and folders inside the folder you choose, and of your subjects.
 
 ## Who it is for
 

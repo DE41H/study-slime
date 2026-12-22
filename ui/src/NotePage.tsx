@@ -15,9 +15,9 @@ export function NotePage() {
   }, [actions]);
   const edit = useCallback(
     ({ target }: ChangeEvent<HTMLTextAreaElement>) => {
-      actions.editNote(note.id, target.value);
+      actions.editNote(note, target.value);
     },
-    [actions, note.id],
+    [actions, note],
   );
   useEffect(
     () => () => {

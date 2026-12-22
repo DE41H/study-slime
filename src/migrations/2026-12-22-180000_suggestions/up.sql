@@ -1,0 +1,9 @@
+ALTER TABLE exchanges ADD COLUMN changes TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE suggestions (
+    id INTEGER NOT NULL PRIMARY KEY,
+    exchange_id INTEGER NOT NULL REFERENCES exchanges (id) ON DELETE CASCADE,
+    subject_id INTEGER NOT NULL REFERENCES subjects (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL
+) STRICT;
