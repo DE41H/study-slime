@@ -32,8 +32,8 @@ A desktop app (Tauri) where a student:
 
 ## How it works
 
-- **App:** Tauri desktop app with a React and TypeScript interface and a SQLite database stored locally.
-- **Data:** tables for concepts, edges (prerequisite links), mastery (unknown / unverified / known), lessons, notes, and events (flags and quiz results).
+- **App:** Tauri desktop app with a React and TypeScript interface and a SQLite database stored locally, accessed through Diesel.
+- **Data:** tables for handouts (extracted text), concepts, edges (prerequisite links), mastery (unknown / unverified / known), lessons, lesson concepts (what each lesson teaches), questions, notes, and events (flags and quiz results).
 - **AI:** a small LLMProvider interface. The MVP uses the Claude API with the student's own key. Local harnesses can plug in later.
 - **What Claude does:**
   - Pulls concepts and prerequisite links out of the handout

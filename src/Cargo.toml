@@ -9,6 +9,9 @@ edition = "2024"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+diesel = { version = "2.4.1", default-features = false, features = ["std", "sqlite"] }
+diesel_migrations = "2.4.0"
+libsqlite3-sys = { version = "0.40", features = ["bundled"] }
 tauri = { version = "2", features = [] }
 
 [profile.release]

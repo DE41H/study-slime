@@ -47,7 +47,14 @@ make dev
 New interface packages are pinned to exact versions that are at least three days old, and their install scripts are skipped.
 
 - `ui/` holds the React interface, its packages, and its build, type and lint settings.
-- `src/` holds the Rust app: its code, window settings, permissions and icons.
+- `src/` holds the Rust app: its code, database schema, window settings, permissions and icons.
+
+The app creates its SQLite database, `study-slime.db`, in the system's app data folder when it starts. [Diesel](https://diesel.rs) handles its tables and queries.
+
+To change the tables, install the Diesel command with `cargo install diesel_cli --no-default-features --features sqlite-bundled`, then in `src/`:
+
+1. Run `diesel migration generate --no-down <name>` and write the change in the new `up.sql`. Never edit a released migration.
+2. Run `diesel migration run --database-url target/schema.db`, which regenerates `src/src/schema.rs`. The app applies the migration to its own database when it next starts.
 
 ### Releasing
 
