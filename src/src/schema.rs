@@ -1,101 +1,70 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
-    concepts (id) {
-        id -> Integer,
-        handout_id -> Integer,
-        name -> Text,
-        description -> Text,
+    agents (id) {
+        id -> Text,
+        key_ending -> Nullable<Text>,
     }
 }
 
 diesel::table! {
-    edges (prerequisite_id, concept_id) {
-        prerequisite_id -> Integer,
-        concept_id -> Integer,
-    }
-}
-
-diesel::table! {
-    events (id) {
+    exchanges (id) {
         id -> Integer,
-        lesson_id -> Integer,
-        kind -> Text,
-        term -> Nullable<Text>,
-        question_id -> Nullable<Integer>,
+        session_id -> Integer,
+        question -> Text,
+        agent_name -> Nullable<Text>,
         answer -> Nullable<Text>,
-        passed -> Nullable<Integer>,
-        created_at -> Text,
+        error -> Nullable<Text>,
+        note_id -> Nullable<Integer>,
+        added_to_subject_id -> Nullable<Integer>,
     }
 }
 
 diesel::table! {
-    handouts (id) {
+    notes (id) {
         id -> Integer,
-        file_name -> Text,
+        subject_id -> Integer,
+        name -> Text,
         text -> Text,
-        created_at -> Text,
+        mastery -> Text,
     }
 }
 
 diesel::table! {
-    lesson_concepts (lesson_id, concept_id) {
-        lesson_id -> Integer,
-        concept_id -> Integer,
-    }
-}
-
-diesel::table! {
-    lessons (id) {
+    resources (id) {
         id -> Integer,
-        handout_id -> Integer,
-        position -> Integer,
-        title -> Text,
-        content -> Nullable<Text>,
+        subject_id -> Integer,
+        name -> Text,
+        media_type -> Text,
+        added_by -> Text,
+        reading -> Text,
+        content -> Binary,
     }
 }
 
 diesel::table! {
-    mastery (concept_id) {
-        concept_id -> Integer,
-        state -> Text,
-    }
-}
-
-diesel::table! {
-    notes (lesson_id) {
-        lesson_id -> Integer,
-        content -> Text,
-    }
-}
-
-diesel::table! {
-    questions (id) {
+    sessions (id) {
         id -> Integer,
-        lesson_id -> Integer,
-        prompt -> Text,
-        expected_answer -> Text,
+        subject_id -> Nullable<Integer>,
+        name -> Text,
+        placed_by_student -> Integer,
     }
 }
 
-diesel::joinable!(concepts -> handouts (handout_id));
-diesel::joinable!(events -> lessons (lesson_id));
-diesel::joinable!(events -> questions (question_id));
-diesel::joinable!(lesson_concepts -> concepts (concept_id));
-diesel::joinable!(lesson_concepts -> lessons (lesson_id));
-diesel::joinable!(lessons -> handouts (handout_id));
-diesel::joinable!(mastery -> concepts (concept_id));
-diesel::joinable!(notes -> lessons (lesson_id));
-diesel::joinable!(questions -> lessons (lesson_id));
+diesel::table! {
+    subjects (id) {
+        id -> Integer,
+        name -> Text,
+    }
+}
+
+diesel::joinable!(exchanges -> notes (note_id));
+diesel::joinable!(exchanges -> sessions (session_id));
+diesel::joinable!(exchanges -> subjects (added_to_subject_id));
+diesel::joinable!(notes -> subjects (subject_id));
+diesel::joinable!(resources -> subjects (subject_id));
+diesel::joinable!(sessions -> subjects (subject_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
-    concepts,
-    edges,
-    events,
-    handouts,
-    lesson_concepts,
-    lessons,
-    mastery,
-    notes,
-    questions,
+    agents, exchanges, notes, resources, sessions, subjects,
 );
