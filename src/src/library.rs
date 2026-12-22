@@ -12,8 +12,9 @@ use serde::Serialize;
 use crate::{
     database::Problem,
     merge::merged,
+    preparing::{self, NoteResource, Preparation},
     providers::PROVIDERS,
-    schema::{agents, exchanges, notes, resources, sessions, subjects, suggestions},
+    schema::{agents, exchanges, notes, page_counts, resources, sessions, subjects, suggestions},
 };
 
 pub const LARGEST_RESOURCE: usize = 50 * 1024 * 1024;
@@ -29,7 +30,7 @@ pub struct Subject {
 #[serde(rename_all = "camelCase")]
 pub struct Note {
     pub id: i32,
-    subject_id: i32,
+    pub subject_id: i32,
     pub name: String,
     pub text: String,
     pub mastery: String,
@@ -39,11 +40,21 @@ pub struct Note {
 #[serde(rename_all = "camelCase")]
 pub struct Resource {
     pub id: i32,
-    subject_id: i32,
+    pub subject_id: i32,
     pub name: String,
     media_type: String,
     added_by: String,
     pub reading: String,
+    #[diesel(select_expression = page_count())]
+    pub pages: Option<i32>,
+}
+
+#[diesel::dsl::auto_type]
+fn page_count() -> _ {
+    page_counts::table
+        .filter(page_counts::resource_id.eq(resources::id))
+        .select(page_counts::pages)
+        .single_value()
 }
 
 #[derive(Serialize, Queryable, Selectable)]
@@ -94,10 +105,13 @@ struct AvailableProvider {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Library {
     subjects: Vec<Subject>,
     notes: Vec<Note>,
     resources: Vec<Resource>,
+    note_resources: Vec<NoteResource>,
+    preparations: Vec<Preparation>,
     sessions: Vec<Session>,
     suggestions: Vec<Suggestion>,
     agents: Vec<Agent>,
@@ -184,11 +198,13 @@ pub fn load(connection: &mut SqliteConnection) -> Result<Library, Problem> {
     connection.transaction(|connection| {
         Ok(Library {
             subjects: subjects(connection)?,
-            notes: notes::table.order(notes::id).load(connection)?,
+            notes: notes(connection)?,
             resources: resources::table
                 .select(Resource::as_select())
                 .order(resources::id)
                 .load(connection)?,
+            note_resources: preparing::note_resources(connection)?,
+            preparations: preparing::all(connection)?,
             sessions: load_sessions(connection)?,
             suggestions: suggestions::table.order(suggestions::id).load(connection)?,
             agents: load_agents(connection)?,
@@ -244,11 +260,25 @@ pub fn note(connection: &mut SqliteConnection, id: i32) -> Result<Note, Problem>
         .ok_or_else(|| "That note doesn't exist. Choose one from the subject's notes.".into())
 }
 
+pub fn notes(connection: &mut SqliteConnection) -> QueryResult<Vec<Note>> {
+    notes::table.order(notes::id).load(connection)
+}
+
 pub fn subject_notes(connection: &mut SqliteConnection, subject_id: i32) -> QueryResult<Vec<Note>> {
     notes::table
         .filter(notes::subject_id.eq(subject_id))
         .order(notes::id)
         .load(connection)
+}
+
+fn valid_note_name(name: &str) -> Result<&str, Problem> {
+    let name = valid_name(name)?;
+    if name.contains(['[', ']']) {
+        return Err(
+            "Use a note name without square brackets, so other notes can link to it.".into(),
+        );
+    }
+    Ok(name)
 }
 
 pub fn add_note(
@@ -257,12 +287,7 @@ pub fn add_note(
     name: &str,
     text: &str,
 ) -> Result<i32, Problem> {
-    let name = valid_name(name)?;
-    if name.contains(['[', ']']) {
-        return Err(
-            "Use a note name without square brackets, so other notes can link to it.".into(),
-        );
-    }
+    let name = valid_note_name(name)?;
     let subject = subject_name(connection, subject_id)?;
     unless_taken(
         diesel::insert_into(notes::table)
@@ -285,6 +310,23 @@ pub fn edit_note(connection: &mut SqliteConnection, id: i32, text: &str) -> Resu
     Ok(())
 }
 
+pub fn label_note(
+    connection: &mut SqliteConnection,
+    id: i32,
+    subject_id: i32,
+    name: &str,
+) -> Result<(), Problem> {
+    let name = valid_note_name(name)?;
+    let subject = subject_name(connection, subject_id)?;
+    unless_taken(
+        diesel::update(notes::table.find(id))
+            .set((notes::subject_id.eq(subject_id), notes::name.eq(name)))
+            .execute(connection),
+        format!("{subject} already has a note called {name}."),
+    )?;
+    Ok(())
+}
+
 pub fn save_typed_note(
     connection: &mut SqliteConnection,
     id: i32,
@@ -297,10 +339,14 @@ pub fn save_typed_note(
     })
 }
 
-pub fn mark_known(connection: &mut SqliteConnection, id: i32) -> Result<(), Problem> {
+pub fn set_mastery(
+    connection: &mut SqliteConnection,
+    id: i32,
+    mastery: &str,
+) -> Result<(), Problem> {
     note(connection, id)?;
     diesel::update(notes::table.find(id))
-        .set(notes::mastery.eq("known"))
+        .set(notes::mastery.eq(mastery))
         .execute(connection)?;
     Ok(())
 }
@@ -343,6 +389,23 @@ pub fn add_resource(
         .values(NewResource { name, ..*resource })
         .returning(resources::id)
         .get_result(connection)?)
+}
+
+pub fn label_resource(
+    connection: &mut SqliteConnection,
+    id: i32,
+    subject_id: i32,
+    name: &str,
+) -> Result<(), Problem> {
+    let name = valid_name(name)?;
+    subject_name(connection, subject_id)?;
+    diesel::update(resources::table.find(id))
+        .set((
+            resources::subject_id.eq(subject_id),
+            resources::name.eq(name),
+        ))
+        .execute(connection)?;
+    Ok(())
 }
 
 pub fn resource_content(connection: &mut SqliteConnection, id: i32) -> Result<Vec<u8>, Problem> {

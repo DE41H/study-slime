@@ -4,8 +4,8 @@ import { type Exchange, isWaiting } from "./library";
 import { MarkKnown } from "./MarkKnown";
 import { Markdown } from "./Markdown";
 import { PageLink } from "./PageLink";
+import { ReplyDetails } from "./ReplyDetails";
 import { openSession } from "./study";
-import { SubjectLink } from "./SubjectLink";
 import { SuggestionView } from "./SuggestionView";
 import { useStudy } from "./useStudy";
 
@@ -60,7 +60,7 @@ function Reply({ exchange }: { exchange: Exchange }) {
 
 export function ExchangeView({ exchange }: { exchange: Exchange }) {
   const { suggestions } = useStudy().state;
-  const { question, answer, agentName, noteId, addedToSubjectId } = exchange;
+  const { question, answer, noteId } = exchange;
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
     article.current?.scrollIntoView({ block: answer === null ? "center" : "start" });
@@ -78,16 +78,7 @@ export function ExchangeView({ exchange }: { exchange: Exchange }) {
         .map((suggestion) => (
           <SuggestionView key={suggestion.id} suggestion={suggestion} />
         ))}
-      {agentName !== null && (
-        <small>
-          {agentName}
-          {addedToSubjectId !== null && (
-            <>
-              , added to <SubjectLink subjectId={addedToSubjectId} />
-            </>
-          )}
-        </small>
-      )}
+      <ReplyDetails exchange={exchange} />
     </article>
   );
 }

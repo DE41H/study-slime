@@ -54,6 +54,10 @@ function ReviewForm({ scan: { subjects, unreadable } }: { scan: FolderScan }) {
         Untick anything you don’t want in your library.
         {filesLeftOut(unreadable)}
       </p>
+      <p className="empty">
+        Your agents make notes from every file you add, which counts towards your AI plan.
+        You can pause this on a file’s page.
+      </p>
       {subjects.map(({ name, files }) => (
         <fieldset key={name}>
           <legend>{name}</legend>

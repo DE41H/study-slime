@@ -1,4 +1,5 @@
 import { kindOf } from "./mediaType";
+import { openPdf } from "./openPdf";
 import { textOf } from "./textOf";
 
 function tidyLines(text: string): string {
@@ -9,15 +10,8 @@ function tidyLines(text: string): string {
 }
 
 async function readPdf(content: ArrayBuffer): Promise<string[]> {
-  const [pdfjs, { default: workerSrc }] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.mjs"),
-    import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
-  ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
-  const worker = new pdfjs.PDFWorker();
-  await worker.promise;
+  const { pdf, close } = await openPdf(content);
   try {
-    const pdf = await pdfjs.getDocument({ data: content, worker }).promise;
     return await Promise.all(
       Array.from({ length: pdf.numPages }, async (_, index) => {
         const page = await pdf.getPage(index + 1);
@@ -29,7 +23,7 @@ async function readPdf(content: ArrayBuffer): Promise<string[]> {
       }),
     );
   } finally {
-    worker.destroy();
+    close();
   }
 }
 
@@ -60,6 +54,7 @@ export async function readPages(content: ArrayBuffer, mediaType: string): Promis
     case "text":
       return [textOf(content, mediaType)];
     case "image":
+      return [""];
     case "other":
       return [];
     default:

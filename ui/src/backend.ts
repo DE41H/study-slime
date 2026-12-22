@@ -1,4 +1,4 @@
-import type { ChosenSubject, FolderScan, Library } from "./library";
+import type { ChosenSubject, FolderScan, Library, Picture, WantedPicture } from "./library";
 
 export type WindowAction = "close" | "minimize" | "toggleMaximize";
 
@@ -67,6 +67,12 @@ export const backend = {
     run<null>("index_resource", { resourceId, pages }),
   removeResource: async (resourceId: number) =>
     run<null>("remove_resource", { resourceId }),
+  wantedPicture: async () => run<WantedPicture | null>("wanted_picture"),
+  savePicture: async (wanted: WantedPicture, picture: Picture) =>
+    run<null>("save_picture", { wanted, picture }),
+  makeNotes: async (resourceId: number) => run<null>("make_notes", { resourceId }),
+  pauseNotes: async (resourceId: number) => run<null>("pause_notes", { resourceId }),
+  prepareNext: async () => run<null>("prepare_next"),
   addSuggestion: async (suggestionId: number) =>
     run<null>("add_suggestion", { suggestionId }),
   chooseFolder: async () => run<string | null>("choose_folder"),

@@ -37,6 +37,7 @@ pub struct Request {
     pub earlier: Vec<Turn>,
     pub question: String,
     pub fit: Fit,
+    pub needs_pictures: bool,
 }
 
 impl Request {
@@ -232,6 +233,14 @@ impl Provider {
         }
     }
 
+    const fn reads_pictures(&self) -> bool {
+        match &self.backend {
+            Backend::ClaudeCode | Backend::Codex => true,
+            Backend::Ollama => false,
+            Backend::Online(service) => service.reads_pictures,
+        }
+    }
+
     fn ask(&self, key: &str, request: &Request, toolbox: &Toolbox) -> Result<String, Failure> {
         match &self.backend {
             Backend::ClaudeCode => retrying(|| installed::ask_claude_code(request, toolbox)),
@@ -267,6 +276,13 @@ impl Router {
             .collect();
         if providers.is_empty() {
             return Err("Add an AI provider in Settings, then try again.".to_owned());
+        }
+        providers.retain(|provider| !request.needs_pictures || provider.reads_pictures());
+        if providers.is_empty() {
+            return Err(
+                "Handwritten and scanned pages need Claude Code, Codex, or an online provider whose models can see pictures. Add one in Settings, then try again."
+                    .to_owned(),
+            );
         }
         providers.sort_by_key(|provider| (provider.needs_key, provider.rank(request.fit)));
 

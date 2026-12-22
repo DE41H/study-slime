@@ -1,8 +1,14 @@
-use std::io::{self, BufRead, Write};
+use std::{
+    io::{self, BufRead, Write},
+    iter,
+};
 
 use serde_json::{Value, json};
 
-use crate::tools::Toolbox;
+use crate::{
+    pictures::PICTURE_TYPE,
+    tools::{Output, Toolbox},
+};
 
 const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -50,7 +56,7 @@ fn respond(line: &str, toolbox: &Toolbox) -> Option<Value> {
         "ping" => json!({}),
         "tools/list" => {
             let tools: Vec<Value> = toolbox
-                .tools()
+                .tools(true)
                 .into_iter()
                 .map(|tool| {
                     json!({
@@ -71,10 +77,14 @@ fn respond(line: &str, toolbox: &Toolbox) -> Option<Value> {
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             let result = toolbox.call(name, &arguments);
-            json!({
-                "isError": result.is_err(),
-                "content": [{ "type": "text", "text": result.unwrap_or_else(|error| error) }],
-            })
+            let is_error = result.is_err();
+            let Output { text, images } = result.unwrap_or_else(Output::from);
+            let content: Vec<Value> = iter::once(json!({ "type": "text", "text": text }))
+                .chain(images.iter().map(
+                    |image| json!({ "type": "image", "data": image, "mimeType": PICTURE_TYPE }),
+                ))
+                .collect();
+            json!({ "isError": is_error, "content": content })
         }
         _ => return Some(failed(id, -32601, "StudySlime has no such method.")),
     };

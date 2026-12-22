@@ -1,6 +1,8 @@
 import type { ActionDispatch } from "react";
 import { backend, messageOf } from "./backend";
 import type { ChosenSubject, Library, Note, Resource } from "./library";
+import { NoteMaker } from "./NoteMaker";
+import { PageArtist } from "./PageArtist";
 import { readPages } from "./readPages";
 import type { FolderImport, Page, StudyAction } from "./study";
 
@@ -15,6 +17,10 @@ export class StudyActions {
   readonly #dispatch: ActionDispatch<[StudyAction]>;
   readonly #unsavedNotes = new Map<number, UnsavedNote>();
   readonly #triedResourceIds = new Set<number>();
+  readonly #artist = new PageArtist((id) =>
+    this.#resources.find((resource) => resource.id === id),
+  );
+  readonly #noteMaker = new NoteMaker(this.#artist, this);
   #resources: Resource[] = [];
   #isReading = false;
   #loadsStarted = 0;
@@ -102,6 +108,14 @@ export class StudyActions {
     });
   }
 
+  async makeNotes(resourceId: number) {
+    await this.#change(async () => backend.makeNotes(resourceId));
+  }
+
+  async pauseNotes(resourceId: number) {
+    await this.#change(async () => backend.pauseNotes(resourceId));
+  }
+
   async addSuggestion(suggestionId: number) {
     await this.#change(async () => backend.addSuggestion(suggestionId));
   }
@@ -186,6 +200,7 @@ export class StudyActions {
     }));
     this.#dispatch({ type: "load", library: { ...library, notes } });
     this.#resources = library.resources;
+    void this.#noteMaker.makeWanted(library.preparations);
     if (!this.#isReading) {
       void this.#readWaitingResources();
     }
@@ -204,7 +219,9 @@ export class StudyActions {
   }
 
   async #answer(exchangeId: number) {
+    this.#artist.start();
     await this.#change(async () => backend.answer(exchangeId));
+    this.#artist.stop();
   }
 
   async #saveWaitingNotes() {
@@ -235,7 +252,8 @@ export class StudyActions {
 
   async #readWaitingResources() {
     const resource = this.#resources.find(
-      ({ id, reading }) => reading === "waiting" && !this.#triedResourceIds.has(id),
+      ({ id, reading, pages }) =>
+        (reading === "waiting" || pages === null) && !this.#triedResourceIds.has(id),
     );
     this.#isReading = resource !== undefined;
     if (!resource) {

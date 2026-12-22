@@ -20,7 +20,29 @@ export interface Resource {
   mediaType: string;
   addedBy: "you" | "agent";
   reading: "waiting" | "read" | "unreadable";
+  pages: number | null;
 }
+
+export interface NoteResource {
+  noteId: number;
+  resourceId: number;
+}
+
+export interface Preparation {
+  resourceId: number;
+  state: "wanted" | "paused" | "ready";
+  pagesDone: number;
+  overviewId: number | null;
+  problem: string | null;
+}
+
+export interface WantedPicture {
+  resourceId: number;
+  firstPage: number;
+  lastPage: number;
+}
+
+export type Picture = { image: string } | { problem: string };
 
 export interface Exchange {
   id: number;
@@ -74,6 +96,8 @@ export interface Library {
   subjects: Subject[];
   notes: Note[];
   resources: Resource[];
+  noteResources: NoteResource[];
+  preparations: Preparation[];
   sessions: Session[];
   suggestions: Suggestion[];
   agents: Agent[];

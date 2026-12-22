@@ -1,161 +1,54 @@
+mod described;
+mod reading;
+mod writing;
+
 use std::path::PathBuf;
 
 use diesel::prelude::*;
 use serde::Deserialize;
-use serde_json::{Value, json};
-use tauri::Url;
+use serde_json::Value;
 
 use crate::{
     chat,
     database::{self, Problem},
-    library, passages,
-    schema::{exchanges, sessions},
-    teaching,
+    library, preparing,
+    schema::exchanges,
 };
 
-const WRITING_TOOLS: [&str; 5] = [
-    "add_note",
-    "edit_note",
-    "mark_known",
-    "file_chat",
-    "suggest_resource",
+pub use described::Tool;
+
+const LOOKING_TOOLS: [&str; 4] = [
+    "outline_resource",
+    "read_resource",
+    "survey_pages",
+    "view_pages",
 ];
 const RECORDED_CHARACTERS: usize = 300;
 
-pub struct Tool {
-    pub name: &'static str,
-    pub description: &'static str,
-    pub parameters: Value,
+pub struct Output {
+    pub text: String,
+    pub images: Vec<String>,
+}
+
+impl From<String> for Output {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            images: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Job {
+    Chat(i32),
+    Preparing(i32),
+    Sorting,
 }
 
 pub struct Toolbox {
     pub database: PathBuf,
-    pub exchange_id: Option<i32>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ViewLibrary {
-    subject_id: Option<i32>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SearchResources {
-    query: String,
-    subject_id: Option<i32>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReadResource {
-    resource_id: i32,
-    page: i32,
-    part: Option<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OneNote {
-    note_id: i32,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AddNote {
-    subject_id: i32,
-    name: String,
-    text: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct EditNote {
-    note_id: i32,
-    old_text: String,
-    new_text: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FileChat {
-    subject_id: i32,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SuggestResource {
-    subject_id: i32,
-    name: String,
-    url: String,
-}
-
-fn object(properties: &Value, required: &[&str]) -> Value {
-    json!({ "type": "object", "properties": properties, "required": required })
-}
-
-fn all() -> Vec<Tool> {
-    let id = json!({ "type": "integer" });
-    let text = json!({ "type": "string" });
-    vec![
-        Tool {
-            name: "view_library",
-            description: "List the student's subjects with their ids. With subject_id, list that subject's notes (id, known or learning, links) and resources (id, whether searchable).",
-            parameters: object(&json!({ "subject_id": id }), &[]),
-        },
-        Tool {
-            name: "search_resources",
-            description: "Search the text of the student's resources by keywords. Returns the best passages with their resource and page. Leave out subject_id to search every subject.",
-            parameters: object(&json!({ "query": text, "subject_id": id }), &["query"]),
-        },
-        Tool {
-            name: "read_resource",
-            description: "Read one page of a resource, counting from 1. Long pages come in parts: give part to read the next one.",
-            parameters: object(
-                &json!({ "resource_id": id, "page": id, "part": id }),
-                &["resource_id", "page"],
-            ),
-        },
-        Tool {
-            name: "read_note",
-            description: "Read the full text of a note.",
-            parameters: object(&json!({ "note_id": id }), &["note_id"]),
-        },
-        Tool {
-            name: "add_note",
-            description: "Add a Markdown note about one concept to a subject. Link related notes in the text with [[Note name]]. Fails if the subject already has a note with that name.",
-            parameters: object(
-                &json!({ "subject_id": id, "name": text, "text": text }),
-                &["subject_id", "name", "text"],
-            ),
-        },
-        Tool {
-            name: "edit_note",
-            description: "Replace old_text with new_text in a note. old_text must match exactly one place, copied from read_note. Leave old_text empty to add new_text at the end.",
-            parameters: object(
-                &json!({ "note_id": id, "old_text": text, "new_text": text }),
-                &["note_id", "old_text", "new_text"],
-            ),
-        },
-        Tool {
-            name: "mark_known",
-            description: "Mark a note's concept as known, after the student has shown they understand it by answering questions well.",
-            parameters: object(&json!({ "note_id": id }), &["note_id"]),
-        },
-        Tool {
-            name: "file_chat",
-            description: "File this general chat into the existing subject it is about.",
-            parameters: object(&json!({ "subject_id": id }), &["subject_id"]),
-        },
-        Tool {
-            name: "suggest_resource",
-            description: "Suggest a public https page or file, up to 50 MB, for a subject's resources. The student sees its address under your reply and chooses whether to download it.",
-            parameters: object(
-                &json!({ "subject_id": id, "name": text, "url": text }),
-                &["subject_id", "name", "url"],
-            ),
-        },
-    ]
+    pub job: Job,
 }
 
 fn parse<'a, T: Deserialize<'a>>(name: &str, arguments: &'a Value) -> Result<T, Problem> {
@@ -166,16 +59,19 @@ fn parse<'a, T: Deserialize<'a>>(name: &str, arguments: &'a Value) -> Result<T, 
 }
 
 impl Toolbox {
-    pub fn tools(&self) -> Vec<Tool> {
-        if self.exchange_id.is_some() {
-            all()
-        } else {
-            Vec::new()
+    pub fn tools(&self, reads_pictures: bool) -> Vec<Tool> {
+        match self.job {
+            Job::Chat(_) => described::all(),
+            Job::Preparing(_) => described::for_preparing(),
+            Job::Sorting => Vec::new(),
         }
+        .into_iter()
+        .filter(|tool| reads_pictures || !tool.gives_pictures)
+        .collect()
     }
 
     pub fn saved_changes(&self) -> Result<String, Problem> {
-        let Some(exchange_id) = self.exchange_id else {
+        let Job::Chat(exchange_id) = self.job else {
             return Ok(String::new());
         };
         Ok(exchanges::table
@@ -184,42 +80,132 @@ impl Toolbox {
             .first(&mut database::open(&self.database)?)?)
     }
 
-    pub fn call(&self, name: &str, arguments: &Value) -> Result<String, String> {
+    pub fn call(&self, name: &str, arguments: &Value) -> Result<Output, String> {
         self.run(name, arguments).map_err(|Problem(error)| error)
     }
 
-    fn run(&self, name: &str, arguments: &Value) -> Result<String, Problem> {
-        let exchange_id = self
-            .exchange_id
-            .ok_or("There are no tools for this message.")?;
+    fn run(&self, name: &str, arguments: &Value) -> Result<Output, Problem> {
+        if !self.tools(true).iter().any(|tool| tool.name == name) {
+            return Err(format!("There is no tool called {name}.").into());
+        }
         let connection = &mut database::open(&self.database)?;
-        connection.immediate_transaction(|connection| {
-            chat::ensure_waiting(connection, exchange_id)?;
-            let result = use_tool(connection, exchange_id, name, arguments)?;
-            if WRITING_TOOLS.contains(&name) {
-                record_change(connection, exchange_id, name, arguments, &result)?;
+        let about = |key| {
+            arguments
+                .get(key)
+                .and_then(Value::as_i64)
+                .and_then(|id| i32::try_from(id).ok())
+        };
+        self.ensure_running(connection)?;
+        if let Job::Preparing(resource_id) = self.job {
+            let resource = library::resource(connection, resource_id)?;
+            if about("resource_id").is_some_and(|id| id != resource_id)
+                || about("subject_id").is_some_and(|id| id != resource.subject_id)
+            {
+                return Err(format!(
+                    "Only work on resource {resource_id}, in subject {}.",
+                    resource.subject_id
+                )
+                .into());
             }
-            Ok(result)
+        } else if let Some(resource_id) = about("resource_id")
+            && LOOKING_TOOLS.contains(&name)
+        {
+            preparing::start_if_new(connection, resource_id)?;
+        }
+        match name {
+            "view_pages" => {
+                return reading::view_pages(connection, &self.database, &parse(name, arguments)?);
+            }
+            "survey_pages" => {
+                return reading::survey_pages(connection, &self.database, &parse(name, arguments)?);
+            }
+            _ => {}
+        }
+        if let Some(text) = read(connection, name, arguments)? {
+            return Ok(text.into());
+        }
+        connection.immediate_transaction(|connection| {
+            self.ensure_running(connection)?;
+            let result = match self.job {
+                Job::Chat(exchange_id) => {
+                    let result = write(connection, exchange_id, name, arguments)?;
+                    record_change(connection, exchange_id, name, arguments, &result)?;
+                    result
+                }
+                Job::Preparing(resource_id) => {
+                    write_prepared(connection, resource_id, name, arguments)?
+                }
+                Job::Sorting => return Err("There are no tools for this message.".into()),
+            };
+            Ok(result.into())
         })
+    }
+
+    fn ensure_running(&self, connection: &mut SqliteConnection) -> Result<(), Problem> {
+        match self.job {
+            Job::Chat(exchange_id) => chat::ensure_waiting(connection, exchange_id),
+            Job::Preparing(resource_id) => preparing::ensure_wanted(connection, resource_id),
+            Job::Sorting => Ok(()),
+        }
     }
 }
 
-fn use_tool(
+fn write_prepared(
+    connection: &mut SqliteConnection,
+    resource_id: i32,
+    name: &str,
+    arguments: &Value,
+) -> Result<String, Problem> {
+    let job = Job::Preparing(resource_id);
+    match name {
+        "save_page_text" => writing::save_page_text(connection, &parse(name, arguments)?),
+        "add_notes" => writing::add_notes(connection, job, &parse(name, arguments)?),
+        "edit_note" => writing::edit_note(connection, job, &parse(name, arguments)?),
+        "finish_pages" => writing::finish_pages(connection, resource_id, &parse(name, arguments)?),
+        _ => Err(format!("There is no tool called {name}.").into()),
+    }
+}
+
+fn read(
+    connection: &mut SqliteConnection,
+    name: &str,
+    arguments: &Value,
+) -> Result<Option<String>, Problem> {
+    match name {
+        "view_library" => reading::view_library(connection, &parse(name, arguments)?),
+        "check_graph" => reading::check_graph(connection, &parse(name, arguments)?),
+        "search_resources" => reading::search_resources(connection, &parse(name, arguments)?),
+        "outline_resource" => reading::outline_resource(connection, &parse(name, arguments)?),
+        "read_resource" => reading::read_resource(connection, &parse(name, arguments)?),
+        "search_notes" => reading::search_notes(connection, &parse(name, arguments)?),
+        "read_notes" => reading::read_notes(connection, &parse(name, arguments)?),
+        "search_chats" => reading::search_chats(connection, &parse(name, arguments)?),
+        _ => return Ok(None),
+    }
+    .map(Some)
+}
+
+fn write(
     connection: &mut SqliteConnection,
     exchange_id: i32,
     name: &str,
     arguments: &Value,
 ) -> Result<String, Problem> {
+    let job = Job::Chat(exchange_id);
     match name {
-        "view_library" => view_library(connection, &parse(name, arguments)?),
-        "search_resources" => search_resources(connection, &parse(name, arguments)?),
-        "read_resource" => read_resource(connection, &parse(name, arguments)?),
-        "read_note" => read_note(connection, &parse(name, arguments)?),
-        "add_note" => add_note(connection, exchange_id, &parse(name, arguments)?),
-        "edit_note" => edit_note(connection, exchange_id, &parse(name, arguments)?),
-        "mark_known" => mark_known(connection, &parse(name, arguments)?),
-        "file_chat" => file_chat(connection, exchange_id, &parse(name, arguments)?),
-        "suggest_resource" => suggest_resource(connection, exchange_id, &parse(name, arguments)?),
+        "save_page_text" => writing::save_page_text(connection, &parse(name, arguments)?),
+        "make_notes" => writing::make_notes(connection, &parse(name, arguments)?),
+        "add_subject" => writing::add_subject(connection, &parse(name, arguments)?),
+        "add_notes" => writing::add_notes(connection, job, &parse(name, arguments)?),
+        "edit_note" => writing::edit_note(connection, job, &parse(name, arguments)?),
+        "label_note" => writing::label_note(connection, &parse(name, arguments)?),
+        "link_notes" => writing::link_notes(connection, &parse(name, arguments)?),
+        "set_mastery" => writing::set_mastery(connection, &parse(name, arguments)?),
+        "label_resource" => writing::label_resource(connection, &parse(name, arguments)?),
+        "file_chat" => writing::file_chat(connection, exchange_id, &parse(name, arguments)?),
+        "suggest_resource" => {
+            writing::suggest_resource(connection, exchange_id, &parse(name, arguments)?)
+        }
         _ => Err(format!("There is no tool called {name}.").into()),
     }
 }
@@ -243,179 +229,4 @@ fn record_change(
         )
         .execute(connection)?;
     Ok(())
-}
-
-fn add_note(
-    connection: &mut SqliteConnection,
-    exchange_id: i32,
-    arguments: &AddNote,
-) -> Result<String, Problem> {
-    if arguments.text.trim().is_empty() {
-        return Err("The note has no text. Write it and call add_note again.".into());
-    }
-    let note_id = library::add_note(
-        connection,
-        arguments.subject_id,
-        &arguments.name,
-        &arguments.text,
-    )?;
-    show_note(connection, exchange_id, note_id)?;
-    Ok(format!("Added note {note_id}."))
-}
-
-fn edit_note(
-    connection: &mut SqliteConnection,
-    exchange_id: i32,
-    arguments: &EditNote,
-) -> Result<String, Problem> {
-    let note = library::note(connection, arguments.note_id)?;
-    let text = edited(&note.text, &arguments.old_text, &arguments.new_text)?;
-    library::edit_note(connection, note.id, &text)?;
-    show_note(connection, exchange_id, note.id)?;
-    Ok(format!("Changed note {}.", note.id))
-}
-
-fn show_note(
-    connection: &mut SqliteConnection,
-    exchange_id: i32,
-    note_id: i32,
-) -> Result<(), Problem> {
-    diesel::update(exchanges::table.find(exchange_id))
-        .set(exchanges::note_id.eq(note_id))
-        .execute(connection)?;
-    Ok(())
-}
-
-fn file_chat(
-    connection: &mut SqliteConnection,
-    exchange_id: i32,
-    arguments: &FileChat,
-) -> Result<String, Problem> {
-    let subject = library::subject_name(connection, arguments.subject_id)?;
-    let session_id = exchanges::table
-        .find(exchange_id)
-        .select(exchanges::session_id)
-        .first::<i32>(connection)?;
-    let filed = diesel::update(sessions::table.find(session_id))
-        .filter(sessions::subject_id.is_null())
-        .filter(sessions::placed_by_student.eq(0))
-        .set(sessions::subject_id.eq(arguments.subject_id))
-        .execute(connection)?;
-    if filed == 0 {
-        return Err("This chat already has its place, so leave it there and carry on.".into());
-    }
-    diesel::update(exchanges::table.find(exchange_id))
-        .set(exchanges::added_to_subject_id.eq(arguments.subject_id))
-        .execute(connection)?;
-    Ok(format!("Filed this chat into {subject}."))
-}
-
-fn suggest_resource(
-    connection: &mut SqliteConnection,
-    exchange_id: i32,
-    arguments: &SuggestResource,
-) -> Result<String, Problem> {
-    if !Url::parse(&arguments.url).is_ok_and(|url| url.scheme() == "https") {
-        return Err("Give a full address that starts with https://.".into());
-    }
-    library::suggest_resource(
-        connection,
-        exchange_id,
-        arguments.subject_id,
-        &arguments.name,
-        &arguments.url,
-    )?;
-    Ok("Suggested it. It is not in the library unless the student adds it.".to_owned())
-}
-
-fn view_library(
-    connection: &mut SqliteConnection,
-    arguments: &ViewLibrary,
-) -> Result<String, Problem> {
-    match arguments.subject_id {
-        Some(id) => teaching::describe_subject(connection, id),
-        None => teaching::describe_subjects(connection),
-    }
-}
-
-fn search_resources(
-    connection: &mut SqliteConnection,
-    arguments: &SearchResources,
-) -> Result<String, Problem> {
-    if let Some(id) = arguments.subject_id {
-        library::subject_name(connection, id)?;
-    }
-    let found = passages::search(connection, &arguments.query, arguments.subject_id)?;
-    if found.is_empty() {
-        return Ok(
-            "Nothing matches. Try other keywords, or see what is searchable with view_library."
-                .to_owned(),
-        );
-    }
-    Ok(found
-        .iter()
-        .map(|passage| {
-            format!(
-                "{} (resource {}), page {}:\n{}",
-                passage.resource_name, passage.resource_id, passage.page, passage.text
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n\n---\n\n"))
-}
-
-fn read_resource(
-    connection: &mut SqliteConnection,
-    arguments: &ReadResource,
-) -> Result<String, Problem> {
-    let resource = library::resource(connection, arguments.resource_id)?;
-    if resource.reading != "read" {
-        return Err(format!("{} has no text to read yet.", resource.name).into());
-    }
-    let part = arguments.part.unwrap_or(1).max(1);
-    let page = passages::read(connection, resource.id, arguments.page, part)?;
-    if page.text.is_empty() {
-        return Err(format!(
-            "There is no text at page {}, part {part}. That page has {} parts, and the last page with text is {}.",
-            arguments.page, page.parts, page.last
-        )
-        .into());
-    }
-    Ok(format!(
-        "{}, page {} of {}, part {part} of {}:\n{}",
-        resource.name, arguments.page, page.last, page.parts, page.text
-    ))
-}
-
-fn read_note(connection: &mut SqliteConnection, arguments: &OneNote) -> Result<String, Problem> {
-    let note = library::note(connection, arguments.note_id)?;
-    Ok(format!("{} ({})\n\n{}", note.name, note.mastery, note.text))
-}
-
-fn mark_known(connection: &mut SqliteConnection, arguments: &OneNote) -> Result<String, Problem> {
-    library::mark_known(connection, arguments.note_id)?;
-    Ok(format!("Marked note {} as known.", arguments.note_id))
-}
-
-fn edited(text: &str, old: &str, new: &str) -> Result<String, Problem> {
-    if old.is_empty() {
-        if new.trim().is_empty() {
-            return Err("There is nothing to add. Give new_text.".into());
-        }
-        if text.trim().is_empty() {
-            return Ok(new.to_owned());
-        }
-        return Ok(format!("{}\n\n{new}", text.trim_end()));
-    }
-    if old.trim() == text.trim() {
-        return Err("Change part of the note, not all of it. Use a shorter old_text.".into());
-    }
-    match text.matches(old).count() {
-        1 => Ok(text.replacen(old, new, 1)),
-        0 => Err("old_text isn't in the note. Copy it exactly from read_note.".into()),
-        count => Err(format!(
-            "old_text appears {count} times. Include more of the text around it so it matches once."
-        )
-        .into()),
-    }
 }
