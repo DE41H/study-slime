@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
 use diesel::SqliteConnection;
+use rfd::AsyncFileDialog;
 use serde_json::from_value;
 use tauri::{
-    AppHandle, Manager, State, Url,
+    AppHandle, Manager, State, Url, WebviewWindow,
     async_runtime::spawn_blocking,
     ipc::{InvokeBody, Request, Response},
 };
@@ -11,8 +12,9 @@ use tauri::{
 use crate::{
     chat::{self, Answering, Asked},
     database::{self, Problem},
+    download, import,
     library::{self, LARGEST_RESOURCE, Library, NewResource},
-    passages,
+    media_type, passages,
     providers::{self, PROVIDERS, Router},
 };
 
@@ -61,10 +63,11 @@ pub async fn add_note(
 pub async fn edit_note(
     database: State<'_, DatabasePath>,
     note_id: i32,
+    base: String,
     text: String,
 ) -> Result<(), Problem> {
     with_database(database, move |connection| {
-        library::edit_note(connection, note_id, &text)
+        library::save_typed_note(connection, note_id, &base, &text)
     })
     .await
 }
@@ -101,7 +104,7 @@ pub async fn add_resource(
         .parse()
         .map_err(|_| "That subject doesn't exist. Choose one from your subjects.")?;
     let name = decoded(header(&request, "name")?)?;
-    let media_type = header(&request, "media-type")?.to_owned();
+    let declared_type = header(&request, "media-type")?.to_owned();
     let content = match request.body() {
         InvokeBody::Raw(content) if content.len() > LARGEST_RESOURCE => {
             return Err(format!("{name} is larger than 50 MB. Choose a smaller file.").into());
@@ -116,7 +119,7 @@ pub async fn add_resource(
             &NewResource {
                 subject_id,
                 name: &name,
-                media_type: &media_type,
+                media_type: &media_type::of_file(&name, &declared_type, &content),
                 added_by: "you",
                 content: &content,
             },
@@ -156,6 +159,62 @@ pub async fn remove_resource(
 ) -> Result<(), Problem> {
     with_database(database, move |connection| {
         library::remove_resource(connection, resource_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn add_suggestion(
+    database: State<'_, DatabasePath>,
+    suggestion_id: i32,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        let suggestion = library::suggestion(connection, suggestion_id)?;
+        let download = download::fetch(&suggestion.url)?;
+        library::accept_suggestion(
+            connection,
+            suggestion_id,
+            &NewResource {
+                subject_id: suggestion.subject_id,
+                name: &suggestion.name,
+                media_type: &download.media_type,
+                added_by: "agent",
+                content: &download.content,
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn choose_folder(window: WebviewWindow) -> Option<PathBuf> {
+    AsyncFileDialog::new()
+        .set_title("Choose a folder to import from")
+        .set_parent(&window)
+        .pick_folder()
+        .await
+        .map(|folder| folder.path().to_owned())
+}
+
+#[tauri::command]
+pub async fn scan_folder(
+    app: AppHandle,
+    database: State<'_, DatabasePath>,
+    folder: PathBuf,
+) -> Result<import::Scan, Problem> {
+    let path = database.0.clone();
+    spawn_blocking(move || import::scan(path, &app.state::<Router>(), &folder))
+        .await
+        .map_err(|error| stopped(&error))?
+}
+
+#[tauri::command]
+pub async fn import_files(
+    database: State<'_, DatabasePath>,
+    subjects: Vec<import::ChosenSubject>,
+) -> Result<import::Imported, Problem> {
+    with_database(database, move |connection| {
+        Ok(import::add(connection, &subjects))
     })
     .await
 }

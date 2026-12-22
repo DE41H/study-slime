@@ -3,6 +3,7 @@ import { backend, messageOf } from "./backend";
 import { type Resource, itemById } from "./library";
 import { kindOf } from "./mediaType";
 import { SubjectLink } from "./SubjectLink";
+import { textOf } from "./textOf";
 import { useStudy } from "./useStudy";
 
 const shownType = {
@@ -27,7 +28,9 @@ function FileView({ resource: { id, name, mediaType }, kind }: FileViewProps) {
       try {
         const content = await backend.resourceContent(id);
         if (!isLeft) {
-          shownUrl = URL.createObjectURL(new Blob([content], { type }));
+          const shown =
+            kind === "html" || kind === "text" ? textOf(content, mediaType) : content;
+          shownUrl = URL.createObjectURL(new Blob([shown], { type }));
           setUrl(shownUrl);
         }
       } catch (error) {

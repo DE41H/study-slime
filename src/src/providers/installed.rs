@@ -1,22 +1,26 @@
 use std::{
     env, fs, io,
     io::{Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        mpsc::{self, Receiver},
+    },
     thread,
     time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
 
-use super::{Failure, Fit, OUT_OF_CREDIT_REST, Request};
+use super::{EARLIER_CHARACTERS, Failure, Fit, OUT_OF_CREDIT_REST, Request};
 use crate::tools::Toolbox;
 
 const ANSWER_TIMEOUT: Duration = Duration::from_mins(5);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const OUTPUT_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_PAUSE: Duration = Duration::from_millis(50);
+const WORKSPACE_PREFIX: &str = "agent-";
 const API_KEY_VARIABLES: [&str; 4] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -74,6 +78,12 @@ pub fn ask_claude_code(request: &Request, toolbox: &Toolbox) -> Result<String, F
         Fit::Teaching => ("opus", "medium"),
         Fit::Quick => ("haiku", "low"),
     };
+    let web_tools = if toolbox.exchange_id.is_some() {
+        "WebSearch"
+    } else {
+        ""
+    };
+    let transcript = request.transcript(toolbox, EARLIER_CHARACTERS)?;
     let mut command = CLAUDE_CODE.command()?;
     command
         .current_dir(&workspace.empty_folder)
@@ -85,9 +95,11 @@ pub fn ask_claude_code(request: &Request, toolbox: &Toolbox) -> Result<String, F
         .arg(&workspace.tools_file)
         .arg("--system-prompt-file")
         .arg(&workspace.instructions_file)
-        .args(["--tools", "WebSearch"])
-        .args(["--allowedTools", "WebSearch,mcp__studyslime"]);
-    let finished = run(command, &request.transcript(), ANSWER_TIMEOUT)?;
+        .args(["--tools", web_tools]);
+    if toolbox.exchange_id.is_some() {
+        command.args(["--allowedTools", "WebSearch,mcp__studyslime"]);
+    }
+    let finished = run(command, &transcript, ANSWER_TIMEOUT)?;
     let Ok(reply) = serde_json::from_str::<Value>(&finished.output) else {
         return Err(CLAUDE_CODE.failed(&format!("{} {}", finished.output, finished.errors)));
     };
@@ -115,7 +127,13 @@ pub fn ask_codex(request: &Request, toolbox: &Toolbox) -> Result<String, Failure
         Fit::Teaching => "medium",
         Fit::Quick => "low",
     };
-    let settings = [
+    let transcript = request.transcript(toolbox, EARLIER_CHARACTERS)?;
+    let web_search = if toolbox.exchange_id.is_some() {
+        "live"
+    } else {
+        "disabled"
+    };
+    let mut settings = vec![
         ("model_reasoning_effort", json!(effort)),
         (
             "model_instructions_file",
@@ -125,19 +143,20 @@ pub fn ask_codex(request: &Request, toolbox: &Toolbox) -> Result<String, Failure
         ("skills.include_instructions", json!(false)),
         ("skills.bundled.enabled", json!(false)),
         ("agents.enabled", json!(false)),
-        ("web_search", json!("live")),
+        ("web_search", json!(web_search)),
         ("approval_policy", json!("never")),
-        ("mcp_servers.studyslime.command", json!(workspace.app)),
-        (
-            "mcp_servers.studyslime.args",
-            json!(workspace.app_arguments),
-        ),
-        ("mcp_servers.studyslime.required", json!(true)),
-        (
-            "mcp_servers.studyslime.default_tools_approval_mode",
-            json!("approve"),
-        ),
     ];
+    if let Some(server) = &workspace.server {
+        settings.extend([
+            ("mcp_servers.studyslime.command", json!(server.app)),
+            ("mcp_servers.studyslime.args", json!(server.arguments)),
+            ("mcp_servers.studyslime.required", json!(true)),
+            (
+                "mcp_servers.studyslime.default_tools_approval_mode",
+                json!("approve"),
+            ),
+        ]);
+    }
     let mut command = CODEX.command()?;
     command
         .current_dir(&workspace.empty_folder)
@@ -153,7 +172,7 @@ pub fn ask_codex(request: &Request, toolbox: &Toolbox) -> Result<String, Failure
             .arg(format!("features.{feature}=false"));
     }
     command.arg("-");
-    let finished = run(command, &request.transcript(), ANSWER_TIMEOUT)?;
+    let finished = run(command, &transcript, ANSWER_TIMEOUT)?;
 
     let mut answer = String::new();
     let mut problem = finished.errors;
@@ -283,26 +302,38 @@ struct Workspace {
     empty_folder: PathBuf,
     instructions_file: PathBuf,
     tools_file: PathBuf,
+    server: Option<Server>,
+}
+
+struct Server {
     app: PathBuf,
-    app_arguments: [String; 3],
+    arguments: [String; 3],
 }
 
 impl Workspace {
     fn create(request: &Request, toolbox: &Toolbox) -> Result<Self, Failure> {
+        let name = toolbox
+            .exchange_id
+            .map_or_else(|| "import".to_owned(), |id| id.to_string());
         let folder = toolbox
             .database
-            .with_file_name(format!("agent-{}", toolbox.exchange_id));
-        let app = env::current_exe().map_err(|_| no_workspace())?;
+            .with_file_name(format!("{WORKSPACE_PREFIX}{name}"));
+        let server = match toolbox.exchange_id {
+            Some(id) => Some(Server {
+                app: env::current_exe().map_err(|_| no_workspace())?,
+                arguments: [
+                    "serve-tools".to_owned(),
+                    toolbox.database.to_string_lossy().into_owned(),
+                    id.to_string(),
+                ],
+            }),
+            None => None,
+        };
         let workspace = Self {
             empty_folder: folder.join("empty"),
             instructions_file: folder.join("instructions.md"),
             tools_file: folder.join("tools.json"),
-            app,
-            app_arguments: [
-                "serve-tools".to_owned(),
-                toolbox.database.to_string_lossy().into_owned(),
-                toolbox.exchange_id.to_string(),
-            ],
+            server,
             folder,
         };
         workspace.fill(request).map_err(|_| no_workspace())?;
@@ -312,12 +343,18 @@ impl Workspace {
     fn fill(&self, request: &Request) -> io::Result<()> {
         fs::create_dir_all(&self.empty_folder)?;
         fs::write(&self.instructions_file, &request.instructions)?;
-        let tools = json!({
-            "mcpServers": {
-                "studyslime": { "type": "stdio", "command": self.app, "args": self.app_arguments },
+        let servers = self.server.as_ref().map_or_else(
+            || json!({}),
+            |Server { app, arguments }| {
+                json!({
+                    "studyslime": { "type": "stdio", "command": app, "args": arguments },
+                })
             },
-        });
-        fs::write(&self.tools_file, tools.to_string())
+        );
+        fs::write(
+            &self.tools_file,
+            json!({ "mcpServers": servers }).to_string(),
+        )
     }
 }
 
@@ -333,6 +370,68 @@ fn no_workspace() -> Failure {
     Failure::Permanent("couldn't start because the app data folder isn't writable.".to_owned())
 }
 
+struct Processes {
+    ids: Vec<u32>,
+    is_closing: bool,
+}
+
+static PROCESSES: Mutex<Processes> = Mutex::new(Processes {
+    ids: Vec::new(),
+    is_closing: false,
+});
+
+fn processes() -> MutexGuard<'static, Processes> {
+    PROCESSES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+struct Running(u32);
+
+impl Running {
+    fn start(command: &mut Command) -> Result<(Child, Self), Failure> {
+        let mut processes = processes();
+        if processes.is_closing {
+            return Err(Failure::Permanent(
+                "was stopped because StudySlime is closing.".to_owned(),
+            ));
+        }
+        let child = command.spawn().map_err(|_| broken())?;
+        let id = child.id();
+        processes.ids.push(id);
+        drop(processes);
+        Ok((child, Self(id)))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        processes().ids.retain(|id| *id != self.0);
+    }
+}
+
+pub fn stop_all() {
+    let mut processes = processes();
+    processes.is_closing = true;
+    for id in &processes.ids {
+        if let Err(error) = stop(*id) {
+            eprintln!("Couldn't stop agent process {id}: {error}");
+        }
+    }
+}
+
+pub fn clear_workspaces(directory: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(WORKSPACE_PREFIX)
+        {
+            fs::remove_dir_all(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 fn run(mut command: Command, input: &str, timeout: Duration) -> Result<Finished, Failure> {
     let started = Instant::now();
     command
@@ -340,7 +439,7 @@ fn run(mut command: Command, input: &str, timeout: Duration) -> Result<Finished,
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     detach(&mut command);
-    let mut child = command.spawn().map_err(|_| broken())?;
+    let (mut child, _running) = Running::start(&mut command)?;
     let output = read_in_background(child.stdout.take());
     let errors = read_in_background(child.stderr.take());
     let mut stdin = child.stdin.take().ok_or_else(broken)?;
@@ -352,7 +451,9 @@ fn run(mut command: Command, input: &str, timeout: Duration) -> Result<Finished,
             break status;
         }
         if started.elapsed() > timeout {
-            stop(&mut child).map_err(|_| broken())?;
+            stop(child.id())
+                .and_then(|()| child.wait())
+                .map_err(|_| broken())?;
             return Err(Failure::Permanent(format!(
                 "took longer than {} seconds, so it was stopped.",
                 timeout.as_secs()
@@ -402,17 +503,16 @@ fn detach(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW);
 }
 
-fn stop(child: &mut Child) -> io::Result<()> {
+fn stop(process_id: u32) -> io::Result<()> {
     let mut command = if cfg!(windows) {
         let mut command = Command::new("taskkill");
-        command.args(["/T", "/F", "/PID", &child.id().to_string()]);
+        command.args(["/T", "/F", "/PID", &process_id.to_string()]);
         command
     } else {
         let mut command = Command::new("kill");
-        command.args(["-KILL", &format!("-{}", child.id())]);
+        command.args(["-KILL", &format!("-{process_id}")]);
         command
     };
     detach(&mut command);
-    command.output()?;
-    child.wait().map(drop)
+    command.output().map(drop)
 }

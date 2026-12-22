@@ -222,7 +222,7 @@ button:disabled {
   pointer-events: none;
 }
 
-.sidebar > button:last-child {
+.sidebar > button:nth-last-child(2) {
   margin-top: auto;
 }
 
@@ -594,21 +594,62 @@ textarea:focus-visible {
   height: 1.3125rem;
 }
 
-.agent {
+.agent,
+.suggestion {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) 0;
 }
 
-.agent span {
+.suggestion {
+  width: 100%;
+}
+
+:is(.agent, .suggestion) span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.agent small {
+:is(.agent, .suggestion) small {
   display: block;
+}
+
+.import,
+.import fieldset {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.import {
+  gap: var(--space-4);
+}
+
+.import fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.import legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.import label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.import input {
+  flex: none;
+  min-height: 0;
+  accent-color: var(--muted);
 }
 
 .minor {

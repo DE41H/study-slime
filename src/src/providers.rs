@@ -2,6 +2,8 @@ mod api;
 mod installed;
 pub mod mcp;
 
+pub use installed::{clear_workspaces, stop_all as stop_agents};
+
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -11,8 +13,9 @@ use std::{
 
 use keyring::Entry;
 
-use crate::tools::Toolbox;
+use crate::{database::Problem, tools::Toolbox};
 
+const EARLIER_CHARACTERS: usize = 30_000;
 const KEYCHAIN_SERVICE: &str = "StudySlime";
 const RETRY_PAUSES: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)];
 const RATE_LIMIT_REST: Duration = Duration::from_mins(1);
@@ -37,12 +40,23 @@ pub struct Request {
 }
 
 impl Request {
-    fn transcript(&self) -> String {
-        if self.earlier.is_empty() {
-            return self.question.clone();
+    fn transcript(&self, toolbox: &Toolbox, earlier_characters: usize) -> Result<String, Failure> {
+        let changes = toolbox
+            .saved_changes()
+            .map_err(|Problem(error)| Failure::Permanent(format!("couldn't start. {error}")))?;
+        let question = if changes.is_empty() {
+            self.question.clone()
+        } else {
+            format!(
+                "{}\n\nYou were cut off while answering this message before. These changes are already saved, so don't repeat them:\n\n{changes}",
+                self.question
+            )
+        };
+        let recent = self.recent_turns(earlier_characters);
+        if recent.is_empty() {
+            return Ok(question);
         }
-        let earlier: String = self
-            .earlier
+        let earlier: String = recent
             .iter()
             .flat_map(|turn| {
                 [
@@ -54,10 +68,33 @@ impl Request {
                 ]
             })
             .collect();
-        format!(
-            "The chat so far:\n\n{earlier}Answer the student's new message:\n\n{}",
-            self.question
-        )
+        Ok(format!(
+            "The chat so far:\n\n{earlier}Answer the student's new message:\n\n{question}"
+        ))
+    }
+
+    fn recent_turns(&self, most_characters: usize) -> &[Turn] {
+        let mut remaining = most_characters;
+        let kept = self
+            .earlier
+            .iter()
+            .rev()
+            .enumerate()
+            .take_while(|(index, turn)| {
+                let size = turn
+                    .question
+                    .chars()
+                    .count()
+                    .saturating_add(turn.answer.chars().count());
+                let fits = *index == 0 || size <= remaining;
+                remaining = remaining.saturating_sub(size);
+                fits
+            })
+            .count();
+        let (_, recent) = self
+            .earlier
+            .split_at(self.earlier.len().saturating_sub(kept));
+        recent
     }
 }
 

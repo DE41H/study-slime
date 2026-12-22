@@ -1,9 +1,9 @@
 import { ChatPage } from "./ChatPage";
 import { GraphPage } from "./GraphPage";
+import { ImportPage } from "./ImportPage";
 import { NotePage } from "./NotePage";
 import { ResourcePage } from "./ResourcePage";
 import { SettingsPage } from "./SettingsPage";
-import { StartPage } from "./StartPage";
 import { isPageMissing } from "./study";
 import { SubjectPage } from "./SubjectPage";
 import { SubjectsPage } from "./SubjectsPage";
@@ -13,9 +13,6 @@ export function PageView() {
   const { state } = useStudy();
   const { page } = state;
 
-  if (!state.isLoaded) {
-    return <StartPage />;
-  }
   if (isPageMissing(state)) {
     return (
       <main className="page">
@@ -38,6 +35,8 @@ export function PageView() {
       return <ResourcePage key={page.id} />;
     case "graph":
       return <GraphPage />;
+    case "import":
+      return <ImportPage />;
     case "settings":
       return <SettingsPage />;
     default:

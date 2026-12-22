@@ -1,4 +1,4 @@
-import { type Library, type Session, itemById } from "./library";
+import { type FolderScan, type Library, type Session, itemById } from "./library";
 
 export type PageName =
   | "newSession"
@@ -8,6 +8,7 @@ export type PageName =
   | "note"
   | "resource"
   | "graph"
+  | "import"
   | "settings";
 
 export interface Page {
@@ -15,8 +16,13 @@ export interface Page {
   id?: number | undefined;
 }
 
+export type FolderImport =
+  | { step: "start" | "scanning" | "adding" }
+  | { step: "review"; scan: FolderScan };
+
 export interface StudyState extends Library {
   page: Page;
+  folderImport: FolderImport;
   closedFolders: string[];
   isLoaded: boolean;
   problem: string | undefined;
@@ -27,14 +33,17 @@ export type StudyAction =
   | { type: "toggleFolder"; folder: string }
   | { type: "load"; library: Library }
   | { type: "editNote"; noteId: number; text: string }
+  | { type: "import"; folderImport: FolderImport }
   | { type: "report"; problem: string | undefined };
 
 export const startingStudy: StudyState = {
   page: { name: "subjects" },
+  folderImport: { step: "start" },
   subjects: [],
   notes: [],
   resources: [],
   sessions: [],
+  suggestions: [],
   agents: [],
   providers: [],
   closedFolders: [],
@@ -97,6 +106,8 @@ export function updateStudy(state: StudyState, action: StudyAction): StudyState 
           note.id === action.noteId ? { ...note, text: action.text } : note,
         ),
       };
+    case "import":
+      return { ...state, folderImport: action.folderImport };
     case "report":
       return { ...state, problem: action.problem };
     default:

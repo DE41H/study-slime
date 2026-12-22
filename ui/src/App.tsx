@@ -3,6 +3,7 @@ import { appWindow } from "./backend";
 import { PageView } from "./PageView";
 import { Problem } from "./Problem";
 import { Sidebar } from "./Sidebar";
+import { StartPage } from "./StartPage";
 import { startingStudy, updateStudy } from "./study";
 import { StudyActions } from "./StudyActions";
 import { TitleBar } from "./TitleBar";
@@ -16,9 +17,9 @@ export default function App() {
     void actions.reload();
     const closing = appWindow?.onCloseRequested(async (event) => {
       event.preventDefault();
-      const stop = await closing;
-      await stop?.();
       if (await actions.saveNotes()) {
+        const stop = await closing;
+        await stop?.();
         await appWindow?.close();
       }
     });
@@ -30,7 +31,7 @@ export default function App() {
   return (
     <StudyContext value={study}>
       <Sidebar />
-      <PageView />
+      {state.isLoaded ? <PageView /> : <StartPage />}
       <Problem />
       <TitleBar />
     </StudyContext>

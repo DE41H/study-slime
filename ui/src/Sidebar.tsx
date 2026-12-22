@@ -8,11 +8,14 @@ const links: { to: PageName; icon: IconName; label: string }[] = [
   { to: "newSession", icon: "newChat", label: "New chat" },
   { to: "subjects", icon: "book", label: "Subjects" },
   { to: "graph", icon: "graph", label: "Knowledge graph" },
+  { to: "import", icon: "import", label: "Auto import" },
+  { to: "settings", icon: "settings", label: "Settings" },
 ];
 
 function linkFor(page: PageName): PageName {
   switch (page) {
     case "graph":
+    case "import":
     case "settings":
     case "newSession":
       return page;
@@ -45,14 +48,6 @@ export function Sidebar() {
           <Icon name={icon} />
         </PageLink>
       ))}
-      <PageLink
-        to="settings"
-        className="icon-button"
-        label="Settings"
-        isCurrent={current === "settings"}
-      >
-        <Icon name="settings" />
-      </PageLink>
     </nav>
   );
 }

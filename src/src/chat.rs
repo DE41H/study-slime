@@ -11,12 +11,11 @@ use crate::{
     database::{self, Problem},
     library,
     providers::{Fit, Reply, Request, Router, Turn},
-    schema::{agents, exchanges, sessions},
+    schema::{exchanges, sessions},
     teaching,
     tools::Toolbox,
 };
 
-const EARLIER_CHARACTERS: usize = 30_000;
 const EARLIER_TURNS: i64 = 30;
 const QUICK_QUESTION_CHARACTERS: usize = 80;
 
@@ -210,27 +209,17 @@ fn earlier_turns(
     session_id: i32,
     exchange_id: i32,
 ) -> QueryResult<Vec<Turn>> {
-    let recent = exchanges::table
+    let mut turns = exchanges::table
         .filter(exchanges::session_id.eq(session_id))
         .filter(exchanges::id.lt(exchange_id))
         .filter(exchanges::answer.is_not_null())
         .select((exchanges::question, exchanges::answer.assume_not_null()))
         .order(exchanges::id.desc())
         .limit(EARLIER_TURNS)
-        .load::<(String, String)>(connection)?;
-    let mut remaining = EARLIER_CHARACTERS;
-    let mut turns = Vec::new();
-    for (question, answer) in recent {
-        let size = question
-            .chars()
-            .count()
-            .saturating_add(answer.chars().count());
-        if size > remaining && !turns.is_empty() {
-            break;
-        }
-        remaining = remaining.saturating_sub(size);
-        turns.push(Turn { question, answer });
-    }
+        .load::<(String, String)>(connection)?
+        .into_iter()
+        .map(|(question, answer)| Turn { question, answer })
+        .collect::<Vec<_>>();
     turns.reverse();
     Ok(turns)
 }
@@ -239,16 +228,11 @@ fn reply(
     connection: &mut SqliteConnection,
     router: &Router,
     toolbox: &Toolbox,
+    exchange_id: i32,
     message: Waiting,
 ) -> Result<Reply, Problem> {
-    let agent_ids = agents::table
-        .select(agents::id)
-        .order(agents::id)
-        .load::<String>(connection)?;
-    if agent_ids.is_empty() {
-        return Err("Add an AI provider in Settings, then try again.".into());
-    }
-    let earlier = earlier_turns(connection, message.session_id, toolbox.exchange_id)?;
+    let agent_ids = library::agent_ids(connection)?;
+    let earlier = earlier_turns(connection, message.session_id, exchange_id)?;
     let is_follow_up =
         !earlier.is_empty() && message.question.chars().count() < QUICK_QUESTION_CHARACTERS;
     let request = Request {
@@ -275,9 +259,9 @@ pub fn answer(
     let message = waiting(connection, exchange_id)?;
     let toolbox = Toolbox {
         database,
-        exchange_id,
+        exchange_id: Some(exchange_id),
     };
-    let saved = match reply(connection, router, &toolbox, message) {
+    let saved = match reply(connection, router, &toolbox, exchange_id, message) {
         Ok(reply) => save_reply(connection, exchange_id, &reply),
         Err(Problem(error)) => save_error(connection, exchange_id, &error),
     };

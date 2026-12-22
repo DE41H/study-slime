@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{iter, time::Duration};
 
 use serde_json::{Value, json};
 use ureq::{
@@ -6,13 +6,17 @@ use ureq::{
     http::{HeaderMap, Response, StatusCode, header::RETRY_AFTER},
 };
 
-use super::{Failure, Fit, OUT_OF_CREDIT_REST, RATE_LIMIT_REST, Request, retrying};
-use crate::tools::{self, Toolbox};
+use super::{
+    EARLIER_CHARACTERS, Failure, Fit, OUT_OF_CREDIT_REST, RATE_LIMIT_REST, Request, retrying,
+};
+use crate::tools::{Tool, Toolbox};
 
 const MAX_ROUNDS: u8 = 12;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_mins(5);
 const OLLAMA_URL: &str = "http://localhost:11434";
+const OLLAMA_CONTEXT_TOKENS: u32 = 16_384;
+const OLLAMA_EARLIER_CHARACTERS: usize = 12_000;
 
 pub struct Service {
     protocol: Protocol,
@@ -115,8 +119,8 @@ pub fn check_ollama() -> Result<(), Failure> {
 pub fn ask_ollama(request: &Request, toolbox: &Toolbox) -> Result<String, Failure> {
     let model = retrying(|| ollama_model(request.fit))?;
     converse(
-        Protocol::ChatCompletions,
-        &format!("{OLLAMA_URL}/v1"),
+        Protocol::Ollama,
+        &format!("{OLLAMA_URL}/api"),
         &[],
         &model,
         request,
@@ -166,6 +170,7 @@ enum Protocol {
     Messages,
     Responses,
     ChatCompletions,
+    Ollama,
 }
 
 struct Call {
@@ -189,9 +194,11 @@ fn converse(
     toolbox: &Toolbox,
 ) -> Result<String, Failure> {
     let url = format!("{url}{}", protocol.path());
-    let mut messages = vec![json!({ "role": "user", "content": request.transcript() })];
+    let transcript = request.transcript(toolbox, protocol.earlier_characters())?;
+    let mut messages = vec![json!({ "role": "user", "content": transcript })];
+    let tools = toolbox.tools();
     for round in 1..=MAX_ROUNDS {
-        let body = protocol.body(model, request, &messages, round < MAX_ROUNDS);
+        let body = protocol.body(model, request, &messages, &tools, round < MAX_ROUNDS);
         let step = retrying(|| protocol.read(&post(&url, headers, &body)?))?;
         if step.calls.is_empty() {
             return Ok(step.text);
@@ -214,6 +221,14 @@ impl Protocol {
             Self::Messages => "/messages",
             Self::Responses => "/responses",
             Self::ChatCompletions => "/chat/completions",
+            Self::Ollama => "/chat",
+        }
+    }
+
+    const fn earlier_characters(self) -> usize {
+        match self {
+            Self::Messages | Self::Responses | Self::ChatCompletions => EARLIER_CHARACTERS,
+            Self::Ollama => OLLAMA_EARLIER_CHARACTERS,
         }
     }
 
@@ -227,31 +242,32 @@ impl Protocol {
                     "server-side-fallback-2026-07-01".to_owned(),
                 ),
             ],
-            Self::Responses | Self::ChatCompletions => {
+            Self::Responses | Self::ChatCompletions | Self::Ollama => {
                 vec![("authorization", format!("Bearer {key}"))]
             }
         }
     }
 
-    fn body(self, model: &str, request: &Request, messages: &[Value], offer_tools: bool) -> Value {
-        let tools = tools::all().into_iter();
+    fn body(
+        self,
+        model: &str,
+        request: &Request,
+        messages: &[Value],
+        tools: &[Tool],
+        offer_tools: bool,
+    ) -> Value {
         let effort = match request.fit {
             Fit::Teaching => "medium",
             Fit::Quick => "low",
         };
-        let tool_choice = if offer_tools { "auto" } else { "none" };
-        match self {
+        let system = json!({ "role": "system", "content": request.instructions });
+        let with_system = || iter::once(&system).chain(messages).collect::<Vec<_>>();
+        let mut body = match self {
             Self::Messages => json!({
                 "model": model,
                 "max_tokens": 16000,
                 "system": request.instructions,
                 "messages": messages,
-                "tools": tools.map(|tool| json!({
-                    "name": tool.name,
-                    "description": tool.description,
-                    "input_schema": tool.parameters,
-                })).collect::<Vec<_>>(),
-                "tool_choice": { "type": tool_choice },
                 "output_config": { "effort": effort },
                 "cache_control": { "type": "ephemeral" },
                 "fallbacks": "default",
@@ -262,39 +278,65 @@ impl Protocol {
                 "include": ["reasoning.encrypted_content"],
                 "instructions": request.instructions,
                 "input": messages,
-                "tools": tools.map(|tool| json!({
-                    "type": "function",
+                "reasoning": { "effort": effort },
+            }),
+            Self::ChatCompletions => json!({ "model": model, "messages": with_system() }),
+            Self::Ollama => json!({
+                "model": model,
+                "messages": with_system(),
+                "stream": false,
+                "options": { "num_ctx": OLLAMA_CONTEXT_TOKENS },
+            }),
+        };
+        if !tools.is_empty()
+            && let Some(fields) = body.as_object_mut()
+        {
+            fields.extend(self.tool_fields(tools, offer_tools));
+        }
+        body
+    }
+
+    fn tool_fields(self, tools: &[Tool], offer_tools: bool) -> Vec<(String, Value)> {
+        let choice = if offer_tools { "auto" } else { "none" };
+        let described = tools.iter().map(|tool| self.describe(tool)).collect();
+        match self {
+            Self::Messages => vec![
+                ("tools".to_owned(), described),
+                ("tool_choice".to_owned(), json!({ "type": choice })),
+            ],
+            Self::Responses => vec![
+                ("tools".to_owned(), described),
+                ("tool_choice".to_owned(), json!(choice)),
+            ],
+            Self::ChatCompletions | Self::Ollama if offer_tools => {
+                vec![("tools".to_owned(), described)]
+            }
+            Self::ChatCompletions | Self::Ollama => Vec::new(),
+        }
+    }
+
+    fn describe(self, tool: &Tool) -> Value {
+        match self {
+            Self::Messages => json!({
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.parameters,
+            }),
+            Self::Responses => json!({
+                "type": "function",
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.parameters,
+                "strict": false,
+            }),
+            Self::ChatCompletions | Self::Ollama => json!({
+                "type": "function",
+                "function": {
                     "name": tool.name,
                     "description": tool.description,
                     "parameters": tool.parameters,
-                    "strict": false,
-                })).collect::<Vec<_>>(),
-                "tool_choice": tool_choice,
-                "reasoning": { "effort": effort },
+                },
             }),
-            Self::ChatCompletions => {
-                let system = json!({ "role": "system", "content": request.instructions });
-                let mut body = json!({
-                    "model": model,
-                    "messages": std::iter::once(&system).chain(messages).collect::<Vec<_>>(),
-                });
-                if offer_tools && let Some(fields) = body.as_object_mut() {
-                    let tools = tools
-                        .map(|tool| {
-                            json!({
-                                "type": "function",
-                                "function": {
-                                    "name": tool.name,
-                                    "description": tool.description,
-                                    "parameters": tool.parameters,
-                                },
-                            })
-                        })
-                        .collect();
-                    fields.insert("tools".to_owned(), tools);
-                }
-                body
-            }
         }
     }
 
@@ -303,6 +345,7 @@ impl Protocol {
             Self::Messages => read_messages(response),
             Self::Responses => read_responses(response),
             Self::ChatCompletions => read_chat_completion(response),
+            Self::Ollama => read_ollama(response),
         }?;
         if step.calls.is_empty() && step.text.trim().is_empty() {
             return Err(Failure::Temporary("sent an empty answer.".to_owned()));
@@ -342,6 +385,15 @@ impl Protocol {
                     json!({
                         "role": "tool",
                         "tool_call_id": id,
+                        "content": result.unwrap_or_else(|error| format!("Error: {error}")),
+                    })
+                })
+                .collect(),
+            Self::Ollama => results
+                .map(|(name, result)| {
+                    json!({
+                        "role": "tool",
+                        "tool_name": name,
                         "content": result.unwrap_or_else(|error| format!("Error: {error}")),
                     })
                 })
@@ -439,6 +491,29 @@ fn read_chat_completion(response: &Value) -> Result<Step, Failure> {
         messages: vec![message.clone()],
         calls,
         text,
+    })
+}
+
+fn read_ollama(response: &Value) -> Result<Step, Failure> {
+    let message = response.get("message").ok_or_else(malformed)?;
+    if text(response, "/done_reason") == "length" {
+        return Err(truncated());
+    }
+    let calls = list(message, "/tool_calls")
+        .iter()
+        .map(|item| {
+            call(
+                item,
+                "/function/name",
+                "/function/name",
+                item.pointer("/function/arguments").cloned(),
+            )
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Step {
+        messages: vec![message.clone()],
+        calls,
+        text: text(message, "/content").to_owned(),
     })
 }
 

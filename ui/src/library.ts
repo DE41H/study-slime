@@ -39,6 +39,25 @@ export interface Session {
   exchanges: Exchange[];
 }
 
+export interface Suggestion {
+  id: number;
+  exchangeId: number;
+  subjectId: number;
+  name: string;
+  url: string;
+}
+
+export interface FolderScan {
+  subjects: { name: string; files: { path: string; shownPath: string }[] }[];
+  filesSeen: number;
+  unreadable: number;
+}
+
+export interface ChosenSubject {
+  name: string;
+  paths: string[];
+}
+
 export interface Agent {
   id: string;
   name: string;
@@ -56,6 +75,7 @@ export interface Library {
   notes: Note[];
   resources: Resource[];
   sessions: Session[];
+  suggestions: Suggestion[];
   agents: Agent[];
   providers: Provider[];
 }
