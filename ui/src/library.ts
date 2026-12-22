@@ -80,7 +80,9 @@ export function noteNamed(
   name: string,
   subjectId: number | null,
 ): Note | undefined {
-  const named = notes.filter((note) => note.name === name);
+  const named = notes.filter(
+    (note) => note.name.toLowerCase() === name.trim().toLowerCase(),
+  );
   return named.find((note) => note.subjectId === subjectId) ?? named[0];
 }
 
