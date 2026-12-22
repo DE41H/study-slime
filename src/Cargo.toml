@@ -9,7 +9,7 @@ edition = "2024"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-diesel = { version = "2.4.1", default-features = false, features = ["std", "sqlite"] }
+diesel = { version = "2.4.1", default-features = false, features = ["std", "sqlite", "returning_clauses_for_sqlite_3_35"] }
 diesel_migrations = "2.4.0"
 keyring = "4.2.0"
 libsqlite3-sys = { version = "0.40", features = ["bundled"] }
