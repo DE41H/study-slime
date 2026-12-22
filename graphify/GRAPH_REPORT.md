@@ -1,74 +1,95 @@
 # Graph Report - study-slime  (2026-12-22)
 
 ## Corpus Check
-- 89 files · ~29,283 words
+- 99 files · ~39,102 words
 - Verdict: corpus is large enough that graph structure adds value.
+- Unclassified: 12 file(s) not represented in the graph (top: (none) 4, .ttf 3, .toml 2)
 
 ## Summary
-- 918 nodes · 2359 edges · 34 communities (32 shown, 2 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 88 edges (avg confidence: 0.89)
-- Token cost: 0 input · 0 output
+- 1122 nodes · 3044 edges · 48 communities (45 shown, 3 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 102 edges (avg confidence: 0.88)
+- Token cost: 68,781 input · 0 output
+
+## Graph Freshness
+- Built from commit: `62933a5c`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- Pages and Shared Interface Parts
+- useStudy.ts
 - Graph Motion and Physics
-- Auto Import and App Startup
+- Problem
 - Library Storage
 - File Reading and Frontend Packages
-- App Commands
+- preparing.rs
 - Installed Agent Processes
-- Agent Tools
-- Release Workflow
+- reading.rs
+- release
 - AI Provider APIs
 - Provider Routing
-- Tauri Config and Look
-- Study Actions
-- Provider Requests and Failures
+- Green Slime App Icon
+- StudyActions
+- study.ts
 - TypeScript Settings
 - Safe Downloads
-- Chat Answers
+- writing.rs
 - Passages and Search
 - Product Overview
 - PRD Goals and Open Questions
 - Project Rules
 - Interface Decisions
-- API Response Parsing
+- SettingsPage.tsx
 - Agent Instructions
 - Teaching Context
 - Initial Database Schema
 - API Protocol Bodies
-- MCP Tool Server
-- Note Merging
-- Mastery and Knowledge Graph
+- mcp.rs
+- read
+- useStudy
 - Window Permissions
-- Markdown Study Marks
+- main.rs
+- tools.rs
+- library.ts
+- Markdown.tsx
+- ExchangeView.tsx
+- label_note
+- tauri.conf.json
+- release.yml
+- described.rs
+- PageView.tsx
+- Custom Hidden Title Bar
+- with
+- steps
+- build
+- Claude API (student's own key)
 
 ## God Nodes (most connected - your core abstractions)
-1. `Problem` - 83 edges
-2. `useStudy()` - 61 edges
+1. `Problem` - 121 edges
+2. `useStudy()` - 67 edges
 3. `Failure` - 44 edges
-4. `StudyActions` - 33 edges
-5. `react` - 31 edges
-6. `GraphMotion` - 25 edges
-7. `compilerOptions` - 25 edges
-8. `Toolbox` - 24 edges
-9. `Icon()` - 24 edges
-10. `with_database()` - 23 edges
+4. `StudyActions` - 35 edges
+5. `react` - 33 edges
+6. `Icon()` - 28 edges
+7. `with_database()` - 27 edges
+8. `Toolbox` - 27 edges
+9. `DatabasePath` - 26 edges
+10. `GraphMotion` - 25 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `notes table` --implements--> `Markdown Lesson Notes`  [INFERRED]
-  src/migrations/2026-12-22-000000_initial/up.sql → docs/PRD.md
+- `record_change()` --implements--> `Record of Changes Saved by an Agent`  [INFERRED]
+  src/src/tools.rs → docs/DECISIONS.md
 - `events table` --implements--> `Events Table (flags and quiz results)`  [INFERRED]
   src/migrations/2026-12-22-000000_initial/up.sql → docs/PRD.md
-- `edges table` --implements--> `Student Knowledge Graph`  [INFERRED]
-  src/migrations/2026-12-22-000000_initial/up.sql → docs/PRD.md
-- `mastery table` --implements--> `Mastery States (unknown / unverified / known)`  [INFERRED]
+- `notes table` --implements--> `Markdown Lesson Notes`  [INFERRED]
   src/migrations/2026-12-22-000000_initial/up.sql → docs/PRD.md
 - `questions table` --implements--> `Quiz Gate`  [INFERRED]
   src/migrations/2026-12-22-000000_initial/up.sql → docs/PRD.md
+- `read_answer()` --implements--> `JSON-Only Sorting Answer`  [INFERRED]
+  src/src/import.rs → src/src/import.md
 
 ## Import Cycles
 - 1-file cycle: `src/src/library.rs -> src/src/library.rs`
+- 1-file cycle: `src/src/preparing.rs -> src/src/preparing.rs`
 - 2-file cycle: `src/src/chat.rs -> src/src/tools.rs -> src/src/chat.rs`
 - 2-file cycle: `src/src/providers.rs -> src/src/providers/installed.rs -> src/src/providers.rs`
 - 3-file cycle: `src/src/chat.rs -> src/src/providers.rs -> src/src/tools.rs -> src/src/chat.rs`
@@ -80,155 +101,207 @@
 - **Auto Import Flow** — ui_src_importpage, src_src_import, src_src_import_md, docs_decisions_auto_import, docs_decisions_subjects [INFERRED 0.95]
 - **Handout to Lesson Pipeline** — docs_prd_course_handout, docs_prd_concept_extraction, docs_prd_lesson_sequence, docs_prd_known_concept_lessons, docs_prd_check_pass [INFERRED 0.95]
 
-## Communities (34 total, 2 thin omitted)
+## Communities (48 total, 3 thin omitted)
 
-### Community 0 - "Pages and Shared Interface Parts"
-Cohesion: 0.05
-Nodes (101): react, AddDialog(), AddDialogProps, AddForm(), AddFormProps, AddNamed(), AddNamedProps, App() (+93 more)
+### Community 0 - "useStudy.ts"
+Cohesion: 0.23
+Nodes (13): react, App(), AppWindow, appWindow, WindowAction, root, Problem(), StartPage() (+5 more)
 
 ### Community 1 - "Graph Motion and Physics"
 Cohesion: 0.09
 Nodes (29): closeIn(), easeOut(), GraphMotion, release(), limitZoom(), View, viewAround(), zoomedView() (+21 more)
 
-### Community 2 - "Auto Import and App Startup"
+### Community 2 - "Problem"
 Cohesion: 0.06
-Nodes (25): MIGRATIONS, open(), update_tables(), add(), ChosenSubject, DOCUMENT_EXTENSIONS, FILES_PER_REQUEST, find_documents() (+17 more)
+Nodes (66): answer(), Answering, ask(), Asked, Claim, EARLIER_TURNS, earlier_turns(), ensure_waiting() (+58 more)
 
 ### Community 3 - "Library Storage"
-Cohesion: 0.10
-Nodes (44): add_file(), Scan, scan(), accept_suggestion(), add_note(), add_resource(), add_subject(), Agent (+36 more)
+Cohesion: 0.06
+Nodes (66): Merging Simultaneous Note Edits, add(), add_file(), ChosenSubject, DOCUMENT_EXTENSIONS, FILES_PER_REQUEST, find_documents(), FoundFile (+58 more)
 
 ### Community 4 - "File Reading and Frontend Packages"
-Cohesion: 0.07
-Nodes (38): pdfjs-dist, react-dom, react-markdown, remark-gfm, @tauri-apps/cli, @types/react, @types/react-dom, typescript (+30 more)
+Cohesion: 0.08
+Nodes (32): pdfjs-dist, react-dom, react-markdown, remark-gfm, @tauri-apps/cli, @types/react, @types/react-dom, typescript (+24 more)
 
-### Community 5 - "App Commands"
-Cohesion: 0.16
-Nodes (30): ask(), Asked, move_session(), session_subject(), add_agent(), add_note(), add_resource(), add_subject() (+22 more)
+### Community 5 - "preparing.rs"
+Cohesion: 0.19
+Nodes (17): resource(), all(), ensure_wanted(), find(), INSTRUCTIONS, link(), next_section(), note_resources() (+9 more)
 
 ### Community 6 - "Installed Agent Processes"
-Cohesion: 0.09
-Nodes (25): One Open Copy, Agents Stop on Close, ANSWER_TIMEOUT, API_KEY_VARIABLES, broken(), CHECK_TIMEOUT, CLAUDE_CODE, CODEX, CODEX_FEATURES_OFF (+17 more)
+Cohesion: 0.08
+Nodes (34): One Open Copy, Agents Stop on Close, Failure, Resting, Temporary, ANSWER_TIMEOUT, API_KEY_VARIABLES, ask_claude_code(), ask_codex() (+26 more)
 
-### Community 7 - "Agent Tools"
-Cohesion: 0.12
-Nodes (27): add_note(), AddNote, all(), edit_note(), edited(), EditNote, file_chat(), FileChat (+19 more)
+### Community 7 - "reading.rs"
+Cohesion: 0.13
+Nodes (28): draw(), read(), around_match(), BEGINNING_CHARACTERS, best_matches(), CHARACTERS_AROUND_MATCH, check_graph(), check_subject() (+20 more)
 
-### Community 8 - "Release Workflow"
-Cohesion: 0.06
-Nodes (33): GITHUB_TOKEN, os, target, jobs, release, include, name, on (+25 more)
+### Community 8 - "release"
+Cohesion: 0.20
+Nodes (10): os, target, release, include, contents, permissions, runs-on, strategy (+2 more)
 
 ### Community 9 - "AI Provider APIs"
-Cohesion: 0.10
-Nodes (23): agent(), ANTHROPIC, CONNECT_TIMEOUT, DEEPSEEK, GEMINI, get(), GROQ, list() (+15 more)
+Cohesion: 0.13
+Nodes (31): ANTHROPIC, Call, call(), CONNECT_TIMEOUT, DEEPSEEK, GEMINI, GROQ, joined_text() (+23 more)
 
 ### Community 10 - "Provider Routing"
 Cohesion: 0.08
-Nodes (20): Backend, ClaudeCode, Codex, Ollama, Online, disconnect(), EARLIER_CHARACTERS, Fit (+12 more)
+Nodes (28): ask_ollama(), converse(), Backend, ClaudeCode, Codex, Ollama, Online, connect() (+20 more)
 
-### Community 11 - "Tauri Config and Look"
-Cohesion: 0.08
-Nodes (28): Green Slime App Icon, Custom Hidden Title Bar, Plain Dark Visual Style, Green Slime App Icon (128x128.png), Green Slime App Icon (128x128@2x.png), Green Slime App Icon (32x32.png), Green Slime App Icon (icon.svg), app (+20 more)
+### Community 11 - "Green Slime App Icon"
+Cohesion: 0.36
+Nodes (9): Green Slime App Icon, Plain Dark Visual Style, Green Slime App Icon (128x128.png), Green Slime App Icon (128x128@2x.png), Green Slime App Icon (32x32.png), Green Slime App Icon (icon.svg), icon, Adwaita Sans Font Licence (OFL-1.1) (+1 more)
 
-### Community 12 - "Study Actions"
-Cohesion: 0.17
-Nodes (4): messageOf(), Resource, FileViewProps, StudyActions
+### Community 12 - "StudyActions"
+Cohesion: 0.06
+Nodes (33): backend, messageOf(), Resource, WantedPicture, FileKind, kindOf(), NoteMaker, Study (+25 more)
 
-### Community 13 - "Provider Requests and Failures"
-Cohesion: 0.19
-Nodes (17): ask_ollama(), check_ollama(), converse(), connect(), Failure, Permanent, Resting, Temporary (+9 more)
+### Community 13 - "study.ts"
+Cohesion: 0.33
+Nodes (9): ChatPage(), Composer(), sendText(), itemById(), openSession(), openSubjectId(), startingStudy, toggleFolder() (+1 more)
 
 ### Community 14 - "TypeScript Settings"
 Cohesion: 0.07
 Nodes (26): compilerOptions, allowUnreachableCode, allowUnusedLabels, erasableSyntaxOnly, exactOptionalPropertyTypes, isolatedModules, jsx, lib (+18 more)
 
 ### Community 15 - "Safe Downloads"
-Cohesion: 0.13
-Nodes (11): CONNECT_TIMEOUT, Download, DOWNLOAD_TIMEOUT, explain(), fetch(), is_public(), is_public_v4(), is_public_v6() (+3 more)
+Cohesion: 0.10
+Nodes (16): CONNECT_TIMEOUT, Download, DOWNLOAD_TIMEOUT, explain(), fetch(), is_public(), is_public_v4(), is_public_v6() (+8 more)
 
-### Community 16 - "Chat Answers"
-Cohesion: 0.19
-Nodes (16): answer(), Answering, Claim, EARLIER_TURNS, earlier_turns(), ensure_waiting(), fail_interrupted(), QUICK_QUESTION_CHARACTERS (+8 more)
+### Community 16 - "writing.rs"
+Cohesion: 0.12
+Nodes (34): Job, Chat, Sorting, write(), add_notes(), add_subject(), AddNotes, AddSubject (+26 more)
 
 ### Community 17 - "Passages and Search"
-Cohesion: 0.12
-Nodes (13): BREAKS, MOST_SEARCH_WORDS, Page, PageSize, PageText, Passage, PASSAGE_CHARACTERS, passage_end() (+5 more)
+Cohesion: 0.11
+Nodes (24): BREAKS, count(), has_text(), index(), insert(), MOST_SEARCH_WORDS, page_beginnings(), PageText (+16 more)
 
 ### Community 18 - "Product Overview"
-Cohesion: 0.13
-Nodes (20): BITS Pilani Students, CBC Demo, Concept and Prerequisite Extraction, Course Handout (PDF), Install Friction Risk, Prerequisite-Ordered Lesson Sequence, NotebookLM, React and TypeScript Interface (+12 more)
+Cohesion: 0.14
+Nodes (19): BITS Pilani Students, CBC Demo, Diesel, Install Friction Risk, Markdown Lesson Notes, NotebookLM, React and TypeScript Interface, Local SQLite Database (+11 more)
 
 ### Community 19 - "PRD Goals and Open Questions"
-Cohesion: 0.17
-Nodes (13): API Cost Risk, 20-Tester BITS Pilot, Check Pass, Claude API (student's own key), Claude Projects, Core Claim Metric (under 1 flag per lesson), In-Lesson Doubt Answering, Events Table (flags and quiz results) (+5 more)
+Cohesion: 0.23
+Nodes (11): Mark as Known, I Already Know This Marking, Claude Projects, Core Claim Metric (under 1 flag per lesson), In-Lesson Doubt Answering, Events Table (flags and quiz results), Mastery States (unknown / unverified / known), Quiz Gate (+3 more)
 
 ### Community 20 - "Project Rules"
 Cohesion: 0.15
 Nodes (3): Project Knowledge Graph (graphify/), study-slime PRD, Project Rules
 
 ### Community 21 - "Interface Decisions"
-Cohesion: 0.23
-Nodes (15): Interface Decisions, Agent Routing Rules, Shared Agent Tools over MCP, AI Providers and API Keys, Auto Import from a Chosen Folder, Automatic Filing of Chats into Subjects, General Chat and Chat History, Open Interface Decisions (+7 more)
+Cohesion: 0.20
+Nodes (17): Interface Decisions, Agent Routing Rules, Shared Agent Tools over MCP, AI Providers and API Keys, Auto Import from a Chosen Folder, Automatic Filing of Chats into Subjects, General Chat and Chat History, Knowledge Graph View (+9 more)
 
-### Community 22 - "API Response Parsing"
-Cohesion: 0.47
-Nodes (13): Call, call(), joined_text(), malformed(), parsed_arguments(), read_chat_completion(), read_messages(), read_ollama() (+5 more)
+### Community 22 - "SettingsPage.tsx"
+Cohesion: 0.24
+Nodes (9): AddDialog(), AddDialogProps, AddForm(), AddFormProps, AddNamedProps, Agent, AgentRow(), ProviderFields() (+1 more)
 
 ### Community 23 - "Agent Instructions"
-Cohesion: 0.14
-Nodes (13): Student-Approved Resource Suggestions, Teaching Through Agent Instructions, INSTRUCTIONS, import.md (File Sorting Instructions), JSON-Only Sorting Answer, Pick Only Study Material, Name and Reuse Broad Subjects, Before you teach (+5 more)
+Cohesion: 0.12
+Nodes (16): Student-Approved Resource Suggestions, Teaching Through Agent Instructions, INSTRUCTIONS, import.md (File Sorting Instructions), JSON-Only Sorting Answer, Pick Only Study Material, Name and Reuse Broad Subjects, Before you teach (+8 more)
 
 ### Community 24 - "Teaching Context"
-Cohesion: 0.21
-Nodes (6): describe_note(), describe_resource(), describe_subject(), describe_subjects(), instructions(), TEACHING
+Cohesion: 0.16
+Nodes (8): describe_note(), describe_resource(), describe_subject(), describe_subjects(), instructions(), TEACHING, view_library(), ViewLibrary
 
 ### Community 25 - "Initial Database Schema"
-Cohesion: 0.29
-Nodes (12): Diesel, Schema Change Steps, up.sql (initial migration), concepts table, edges table, events table, handouts table, lesson_concepts table (+4 more)
+Cohesion: 0.24
+Nodes (15): Concept and Prerequisite Extraction, Course Handout (PDF), Student Knowledge Graph, Prerequisite-Ordered Lesson Sequence, Thin Handouts Risk, Schema Change Steps, up.sql (initial migration), concepts table (+7 more)
 
 ### Community 26 - "API Protocol Bodies"
 Cohesion: 0.21
 Nodes (5): Protocol, ChatCompletions, Messages, Ollama, Responses
 
-### Community 27 - "MCP Tool Server"
-Cohesion: 0.29
-Nodes (4): failed(), PROTOCOL_VERSIONS, respond(), serve()
+### Community 27 - "mcp.rs"
+Cohesion: 0.19
+Nodes (6): serve_tools(), PICTURE_TYPE, failed(), PROTOCOL_VERSIONS, respond(), serve()
 
-### Community 28 - "Note Merging"
-Cohesion: 0.32
-Nodes (5): Merging Simultaneous Note Edits, Change, Change<'a>, merged(), part()
+### Community 28 - "read"
+Cohesion: 0.24
+Nodes (7): agent(), check_ollama(), get(), ollama_model(), post(), read(), unreachable_service()
 
-### Community 29 - "Mastery and Knowledge Graph"
-Cohesion: 0.38
-Nodes (7): Knowledge Graph View, Mark as Known, Everything Stored in SQLite, I Already Know This Marking, Student Knowledge Graph, Mastery States (unknown / unverified / known), Unverified Concept Recap
+### Community 29 - "useStudy"
+Cohesion: 0.19
+Nodes (25): AddNamed(), ChatHistory(), ChatRow(), DropTarget(), DropTargetProps, TaughtNote(), Folder(), FolderProps (+17 more)
 
 ### Community 30 - "Window Permissions"
 Cohesion: 0.33
 Nodes (5): description, identifier, permissions, $schema, windows
 
-### Community 31 - "Markdown Study Marks"
-Cohesion: 0.47
-Nodes (5): markChildren(), MarkdownNode, splitText(), studyMark(), studyMarks()
+### Community 34 - "tools.rs"
+Cohesion: 0.16
+Nodes (8): response_output(), Preparing, LOOKING_TOOLS, Output, parse(), record_change(), RECORDED_CHARACTERS, write_prepared()
+
+### Community 35 - "library.ts"
+Cohesion: 0.14
+Nodes (17): Window, ChatRowProps, ChosenSubject, FolderScan, Library, NoteResource, Picture, Preparation (+9 more)
+
+### Community 36 - "Markdown.tsx"
+Cohesion: 0.17
+Nodes (11): noteNamed(), components, NoteLink(), plugins, StudyMark(), markChildren(), MarkdownNode, splitText() (+3 more)
+
+### Community 37 - "ExchangeView.tsx"
+Cohesion: 0.20
+Nodes (14): CopyButton(), ExchangeView(), FailedReply(), Reply(), Exchange, isWaiting(), Suggestion, Markdown() (+6 more)
+
+### Community 38 - "label_note"
+Cohesion: 0.32
+Nodes (9): is_named(), linked_note(), links(), prose(), relinked(), with_links(), label_note(), LabelNote (+1 more)
+
+### Community 39 - "tauri.conf.json"
+Cohesion: 0.22
+Nodes (8): bundle, active, macOS, targets, identifier, signingIdentity, productName, $schema
+
+### Community 40 - "release.yml"
+Cohesion: 0.22
+Nodes (8): jobs, name, on, push, workflow_dispatch, tags, Release Process, version
+
+### Community 41 - "described.rs"
+Cohesion: 0.21
+Nodes (18): Adding a tool, Agent tools, Notes and the knowledge graph, Resources, The library, What agents can't do, about_library(), about_notes() (+10 more)
+
+### Community 42 - "PageView.tsx"
+Cohesion: 0.35
+Nodes (9): GraphPage(), filesLeftOut(), ImportPage(), ImportStep(), NothingFound(), ReviewForm(), useStartOver(), PageView() (+1 more)
+
+### Community 43 - "Custom Hidden Title Bar"
+Cohesion: 0.33
+Nodes (6): Custom Hidden Title Bar, app, security, windows, withGlobalTauri, csp
+
+### Community 44 - "with"
+Cohesion: 0.22
+Nodes (9): with, args, bun-version-file, releaseBody, releaseDraft, releaseName, tagName, targets (+1 more)
+
+### Community 45 - "steps"
+Cohesion: 0.33
+Nodes (6): GITHUB_TOKEN, steps, env, if, run, uses
+
+### Community 47 - "build"
+Cohesion: 0.33
+Nodes (5): build, beforeBuildCommand, beforeDevCommand, devUrl, frontendDist
+
+### Community 48 - "Claude API (student's own key)"
+Cohesion: 0.33
+Nodes (5): API Cost Risk, 20-Tester BITS Pilot, Check Pass, Claude API (student's own key), Usage Success Metric
 
 ## Knowledge Gaps
-- **25 isolated node(s):** `Adwaita Sans Font Licence (OFL-1.1)`, `IBM Plex Font Licence (OFL-1.1)`, `CBC Demo`, `NotebookLM`, `Sreyash` (+20 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 212 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **28 isolated node(s):** `Teaching`, `Quick`, `ClaudeCode`, `Codex`, `Ollama` (+23 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 251 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **3 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Auto Import from a Chosen Folder` connect `Interface Decisions` to `Pages and Shared Interface Parts`, `Auto Import and App Startup`, `Product Overview`, `Agent Instructions`?**
-  _High betweenness centrality (0.227) - this node is a cross-community bridge._
-- **What connects `Adwaita Sans Font Licence (OFL-1.1)`, `IBM Plex Font Licence (OFL-1.1)`, `CBC Demo` to the rest of the system?**
-  _25 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Pages and Shared Interface Parts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05072392396336058 - nodes in this community are weakly interconnected._
-- **Why does `Interface Decisions` connect `Interface Decisions` to `Installed Agent Processes`, `Tauri Config and Look`, `Product Overview`, `Project Rules`, `Agent Instructions`, `Note Merging`, `Mastery and Knowledge Graph`?**
-  _High betweenness centrality (0.151) - this node is a cross-community bridge._
+- **Why does `Auto Import from a Chosen Folder` connect `Interface Decisions` to `Library Storage`, `Product Overview`, `Agent Instructions`, `PageView.tsx`?**
+  _High betweenness centrality (0.275) - this node is a cross-community bridge._
+- **What connects `Teaching`, `Quick`, `ClaudeCode` to the rest of the system?**
+  _28 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Graph Motion and Physics` be split into smaller, more focused modules?**
   _Cohesion score 0.08853410740203194 - nodes in this community are weakly interconnected._
-- **Why does `Problem` connect `App Commands` to `Auto Import and App Startup`, `Library Storage`, `Agent Tools`, `Provider Routing`, `Provider Requests and Failures`, `Chat Answers`, `Passages and Search`, `Teaching Context`?**
-  _High betweenness centrality (0.126) - this node is a cross-community bridge._
-- **Should `Auto Import and App Startup` be split into smaller, more focused modules?**
-  _Cohesion score 0.05803921568627451 - nodes in this community are weakly interconnected._
+- **Why does `Problem` connect `Problem` to `Library Storage`, `preparing.rs`, `reading.rs`, `Provider Routing`, `writing.rs`, `Passages and Search`, `Teaching Context`, `tools.rs`, `label_note`?**
+  _High betweenness centrality (0.197) - this node is a cross-community bridge._
+- **Should `Problem` be split into smaller, more focused modules?**
+  _Cohesion score 0.05898989898989899 - nodes in this community are weakly interconnected._
+- **Why does `Interface Decisions` connect `Interface Decisions` to `Library Storage`, `Installed Agent Processes`, `Green Slime App Icon`, `Product Overview`, `PRD Goals and Open Questions`, `Project Rules`, `Agent Instructions`, `Custom Hidden Title Bar`?**
+  _High betweenness centrality (0.121) - this node is a cross-community bridge._
+- **Should `Library Storage` be split into smaller, more focused modules?**
+  _Cohesion score 0.06107594936708861 - nodes in this community are weakly interconnected._
