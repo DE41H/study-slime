@@ -1,4 +1,4 @@
-import { type ChangeEvent, useCallback, useState } from "react";
+import { type ChangeEvent, useCallback, useEffect, useState } from "react";
 import { itemById } from "./library";
 import { MarkKnown } from "./MarkKnown";
 import { Markdown } from "./Markdown";
@@ -6,17 +6,24 @@ import { SubjectLink } from "./SubjectLink";
 import { useStudy } from "./useStudy";
 
 export function NotePage() {
-  const { state, dispatch } = useStudy();
+  const { state, actions } = useStudy();
   const note = itemById(state.notes, state.page.id);
   const [isEditing, setIsEditing] = useState(note.text === "");
   const toggleEditing = useCallback(() => {
     setIsEditing((wasEditing) => !wasEditing);
-  }, []);
+    void actions.saveNotes();
+  }, [actions]);
   const edit = useCallback(
     ({ target }: ChangeEvent<HTMLTextAreaElement>) => {
-      dispatch({ type: "editNote", noteId: note.id, text: target.value });
+      actions.editNote(note.id, target.value);
     },
-    [dispatch, note.id],
+    [actions, note.id],
+  );
+  useEffect(
+    () => () => {
+      void actions.saveNotes();
+    },
+    [actions],
   );
 
   return (

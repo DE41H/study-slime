@@ -1,13 +1,15 @@
-import { type ReactNode, type SubmitEvent, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
+import { AddForm } from "./AddForm";
 import { Icon } from "./Icon";
 
 interface AddDialogProps {
   label: string;
-  onAdd: (fields: FormData) => void;
+  busyLabel: string;
+  onAdd: (fields: FormData) => Promise<void>;
   children: ReactNode;
 }
 
-export function AddDialog({ label, onAdd, children }: AddDialogProps) {
+export function AddDialog({ label, busyLabel, onAdd, children }: AddDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [timesOpened, setTimesOpened] = useState(0);
   const open = useCallback(() => {
@@ -17,15 +19,6 @@ export function AddDialog({ label, onAdd, children }: AddDialogProps) {
   const close = useCallback(() => {
     dialog.current?.close();
   }, []);
-  const add = useCallback(
-    (event: SubmitEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      close();
-      onAdd(fields);
-    },
-    [close, onAdd],
-  );
 
   return (
     <>
@@ -33,18 +26,15 @@ export function AddDialog({ label, onAdd, children }: AddDialogProps) {
         <Icon name="plus" />
       </button>
       <dialog ref={dialog} aria-label={label}>
-        <form key={timesOpened} onSubmit={add}>
-          <h2>{label}</h2>
+        <AddForm
+          key={timesOpened}
+          label={label}
+          busyLabel={busyLabel}
+          onAdd={onAdd}
+          onClose={close}
+        >
           {children}
-          <div className="actions">
-            <button type="button" onClick={close}>
-              Cancel
-            </button>
-            <button type="submit" className="primary">
-              Add
-            </button>
-          </div>
-        </form>
+        </AddForm>
       </dialog>
     </>
   );

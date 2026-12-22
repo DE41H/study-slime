@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type SubmitEvent, useCallback } from "react";
 import { Icon } from "./Icon";
 import { PageLink } from "./PageLink";
+import { useAsk } from "./useAsk";
 import { useStudy } from "./useStudy";
 
 function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -10,18 +11,29 @@ function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
+async function sendText(
+  field: HTMLTextAreaElement,
+  ask: (question: string) => Promise<boolean>,
+) {
+  const { value } = field;
+  const isAsked = await ask(value.trim());
+  if (isAsked && field.value === value) {
+    field.value = "";
+  }
+}
+
 export function Composer() {
-  const { state, dispatch } = useStudy();
-  const ask = useCallback(
+  const { state } = useStudy();
+  const { ask, canAsk } = useAsk();
+  const send = useCallback(
     (event: SubmitEvent<HTMLFormElement>) => {
       event.preventDefault();
-      const question = new FormData(event.currentTarget).get("question");
-      if (typeof question === "string" && question.trim() !== "") {
-        event.currentTarget.reset();
-        dispatch({ type: "ask", question: question.trim() });
+      const field = event.currentTarget.elements.namedItem("question");
+      if (canAsk && field instanceof HTMLTextAreaElement && field.value.trim() !== "") {
+        void sendText(field, ask);
       }
     },
-    [dispatch],
+    [ask, canAsk],
   );
 
   return state.agents.length === 0 ? (
@@ -33,7 +45,7 @@ export function Composer() {
       to start chatting.
     </p>
   ) : (
-    <form className="composer" onSubmit={ask}>
+    <form className="composer" onSubmit={send}>
       <textarea
         name="question"
         rows={1}
@@ -42,7 +54,13 @@ export function Composer() {
         placeholder="Ask anything"
         onKeyDown={sendOnEnter}
       />
-      <button type="submit" className="send" aria-label="Send" title="Send">
+      <button
+        type="submit"
+        className="send"
+        aria-label="Send"
+        title="Send"
+        disabled={!canAsk}
+      >
         <Icon name="send" />
       </button>
     </form>

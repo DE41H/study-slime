@@ -1,17 +1,7 @@
 import { useCallback } from "react";
+import { type WindowAction, appWindow, messageOf } from "./backend";
 import { Icon, type IconName } from "./Icon";
-
-type WindowAction = "close" | "minimize" | "toggleMaximize";
-
-declare global {
-  interface Window {
-    __TAURI__?: {
-      window: { getCurrentWindow: () => Record<WindowAction, () => Promise<void>> };
-    };
-  }
-}
-
-const { __TAURI__: tauri } = window;
+import { useStudy } from "./useStudy";
 
 interface Control {
   action: WindowAction;
@@ -26,9 +16,12 @@ const controls: Control[] = [
 ];
 
 function WindowControl({ action, label, icon }: Control) {
+  const { actions } = useStudy();
   const act = useCallback(() => {
-    tauri?.window.getCurrentWindow()[action]().catch(reportError);
-  }, [action]);
+    appWindow?.[action]().catch((error: unknown) => {
+      actions.report(messageOf(error));
+    });
+  }, [action, actions]);
 
   return (
     <button
@@ -45,7 +38,7 @@ function WindowControl({ action, label, icon }: Control) {
 
 export function TitleBar() {
   return (
-    tauri && (
+    appWindow && (
       <header className="title-bar" data-tauri-drag-region>
         <div className="title-bar-panel" data-tauri-drag-region>
           <span>StudySlime</span>

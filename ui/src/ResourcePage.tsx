@@ -1,40 +1,66 @@
-import { useCallback } from "react";
-import { itemById } from "./library";
+import { useCallback, useEffect, useState } from "react";
+import { backend, messageOf } from "./backend";
+import { type Resource, itemById } from "./library";
+import { kindOf } from "./mediaType";
 import { SubjectLink } from "./SubjectLink";
 import { useStudy } from "./useStudy";
 
-function FileView({ file }: { file: File }) {
-  const isPdf = file.type === "application/pdf";
-  const isText = file.type.startsWith("text/") || file.name.endsWith(".md");
-  const show = useCallback(
-    (element: HTMLIFrameElement | HTMLImageElement | null) => {
-      const url = URL.createObjectURL(
-        isText ? new Blob([file], { type: "text/plain;charset=utf-8" }) : file,
-      );
-      element?.setAttribute("src", url);
-      return () => {
-        URL.revokeObjectURL(url);
-      };
-    },
-    [file, isText],
-  );
+const shownType = {
+  pdf: "application/pdf",
+  html: "text/html;charset=utf-8",
+  text: "text/plain;charset=utf-8",
+};
 
-  if (file.type.startsWith("image/")) {
-    return <img ref={show} alt={file.name} />;
+interface FileViewProps {
+  resource: Resource;
+  kind: "pdf" | "image" | "html" | "text";
+}
+
+function FileView({ resource: { id, name, mediaType }, kind }: FileViewProps) {
+  const [url, setUrl] = useState("");
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    const type = kind === "image" ? mediaType : shownType[kind];
+    let shownUrl = "";
+    let isLeft = false;
+    const show = async () => {
+      try {
+        const content = await backend.resourceContent(id);
+        if (!isLeft) {
+          shownUrl = URL.createObjectURL(new Blob([content], { type }));
+          setUrl(shownUrl);
+        }
+      } catch (error) {
+        setProblem(messageOf(error));
+      }
+    };
+    void show();
+    return () => {
+      isLeft = true;
+      URL.revokeObjectURL(shownUrl);
+    };
+  }, [id, kind, mediaType]);
+
+  if (problem !== "") {
+    return <p role="alert">{problem}</p>;
   }
-  return isPdf || isText ? (
-    <iframe ref={show} title={file.name} sandbox={isPdf ? undefined : ""} />
+  if (url === "") {
+    return null;
+  }
+  return kind === "image" ? (
+    <img src={url} alt={name} />
   ) : (
-    <p className="empty">This type of file can’t be shown here.</p>
+    <iframe src={url} title={name} sandbox={kind === "pdf" ? undefined : ""} />
   );
 }
 
 export function ResourcePage() {
-  const { state, dispatch } = useStudy();
+  const { state, actions } = useStudy();
   const resource = itemById(state.resources, state.page.id);
+  const kind = kindOf(resource.mediaType);
   const remove = useCallback(() => {
-    dispatch({ type: "removeResource", resourceId: resource.id });
-  }, [dispatch, resource.id]);
+    void actions.removeResource(resource);
+  }, [actions, resource]);
 
   return (
     <main className="page resource">
@@ -42,15 +68,17 @@ export function ResourcePage() {
       <header>
         <h1>{resource.name}</h1>
         {resource.addedBy === "agent" && <small>Found by your agent</small>}
+        {resource.reading === "unreadable" && (
+          <small>Your agents can’t read this file.</small>
+        )}
         <button type="button" onClick={remove}>
           Remove
         </button>
       </header>
-      {resource.file ? (
-        <FileView file={resource.file} />
+      {kind === "other" ? (
+        <p className="empty">This type of file can’t be shown here.</p>
       ) : (
-        // TEMPORARY, for display only: sample resources have no file behind them.
-        <p className="empty">This sample has no file.</p>
+        <FileView resource={resource} kind={kind} />
       )}
     </main>
   );

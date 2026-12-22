@@ -1,27 +1,64 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Icon } from "./Icon";
-import { type Exchange, itemById } from "./library";
+import { type Exchange, isWaiting } from "./library";
 import { MarkKnown } from "./MarkKnown";
 import { Markdown } from "./Markdown";
 import { PageLink } from "./PageLink";
+import { openSession } from "./study";
 import { SubjectLink } from "./SubjectLink";
 import { useStudy } from "./useStudy";
 
-function TaughtNote({ noteId }: { noteId: string }) {
-  const note = itemById(useStudy().state.notes, noteId);
+function TaughtNote({ noteId }: { noteId: number }) {
+  const note = useStudy().state.notes.find(({ id }) => id === noteId);
 
   return (
-    <div className="taught">
-      <PageLink to="note" id={noteId} className="note-button">
-        <Icon name="note" />
-        {note.name}
-      </PageLink>
-      <MarkKnown note={note} />
+    note && (
+      <div className="taught">
+        <PageLink to="note" id={noteId} className="note-button">
+          <Icon name="note" />
+          {note.name}
+        </PageLink>
+        <MarkKnown note={note} />
+      </div>
+    )
+  );
+}
+
+function FailedReply({ exchangeId, error }: { exchangeId: number; error: string }) {
+  const { state, actions } = useStudy();
+  const session = openSession(state);
+  const retry = useCallback(() => {
+    void actions.retry(exchangeId);
+  }, [actions, exchangeId]);
+
+  return (
+    <div className="failed">
+      <p>{error}</p>
+      <button
+        type="button"
+        disabled={state.agents.length === 0 || (session && isWaiting(session))}
+        onClick={retry}
+      >
+        Try again
+      </button>
     </div>
   );
 }
 
+function Reply({ exchange }: { exchange: Exchange }) {
+  const { id, answer, error } = exchange;
+  if (answer !== null) {
+    return <Markdown text={answer} />;
+  }
+  return error === null ? (
+    <p className="empty">Thinking…</p>
+  ) : (
+    <FailedReply exchangeId={id} error={error} />
+  );
+}
+
 export function ExchangeView({ exchange }: { exchange: Exchange }) {
+  const { question, agentName, noteId, addedToSubjectId } = exchange;
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
     article.current?.scrollIntoView();
@@ -29,18 +66,21 @@ export function ExchangeView({ exchange }: { exchange: Exchange }) {
 
   return (
     <article className="exchange" ref={article}>
-      <p className="question">{exchange.question}</p>
-      <Markdown text={exchange.answer} />
-      {exchange.noteId !== undefined && <TaughtNote noteId={exchange.noteId} />}
-      {/* TEMPORARY, for display only: show just the agent's name when agents answer. */}
-      <small>
-        Sample reply from {exchange.agentName}
-        {exchange.addedToSubjectId !== undefined && (
-          <>
-            , added to <SubjectLink subjectId={exchange.addedToSubjectId} />
-          </>
-        )}
-      </small>
+      <p className="question">{question}</p>
+      <div className="reply" aria-live="polite">
+        <Reply exchange={exchange} />
+      </div>
+      {noteId !== null && <TaughtNote noteId={noteId} />}
+      {agentName !== null && (
+        <small>
+          {agentName}
+          {addedToSubjectId !== null && (
+            <>
+              , added to <SubjectLink subjectId={addedToSubjectId} />
+            </>
+          )}
+        </small>
+      )}
     </article>
   );
 }
