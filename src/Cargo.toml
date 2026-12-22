@@ -1,7 +1,7 @@
 [package]
 name = "study-slime"
 version = "0.1.0"
-description = "Lessons built from your course handout, using only what you already know"
+description = "Lessons built from your own resources, using only what you already know"
 license = "GPL-3.0-only"
 edition = "2024"
 

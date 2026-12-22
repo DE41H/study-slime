@@ -1,25 +1,35 @@
-# study-slime
+# StudySlime
 
-***Lessons built from your course handout, using only what you already know.***
+***Lessons built from your own resources, using only what you already know.***
 
 > [!NOTE]
-> **Early development:** the app shows its interface with sample data. Agents don't connect yet, and nothing is saved.
+> **Early development:** the app works, but there are no released installers yet.
 
 ## The problem
 
 AI tools remember your files, but *not which concepts you understand*.
 
-## What it will do
+## What it does
 
-**Upload** one course handout as a PDF.
+**Add** a subject and its resources, such as a course handout, slides or a textbook chapter as a PDF.
 
-**Learn** in order, with *prerequisites first* and new concepts explained before they are used.
+**Learn** by chatting. Agents teach from your resources, in order, and explain *prerequisites first*.
 
-**Prove it** with a few hard questions after each lesson, or *skip* and leave its concepts unverified.
+**Prove it** with a few hard questions, or mark a note as known yourself.
 
-**Flag** any word with *"I don't know this term"*.
+**Ask** *"What’s this?"* by clicking any underlined term.
 
-**Review** with Markdown notes and a graph of what you know.
+**Review** with the Markdown notes your agents write, and a graph of what you know.
+
+## Connecting an agent
+
+Add at least one AI provider in **Settings**:
+
+- **Claude Code** or **Codex**, if they are installed and signed in on your computer. They use your own plan.
+- **Ollama**, with a model that supports tools.
+- **Claude, OpenAI, Google Gemini, Mistral, DeepSeek, xAI Grok, Groq or OpenRouter**, with your own API key. Your provider charges for its use. Keys are kept in your system keychain.
+
+Add several and StudySlime picks the best one for each message. Your messages, and the parts of your resources and notes an agent reads, are sent to the provider that answers.
 
 ## Who it is for
 
@@ -29,7 +39,7 @@ AI tools remember your files, but *not which concepts you understand*.
 
 ## Built with
 
-**Tauri** for desktop, **React** and **TypeScript** for the interface, **SQLite** for local storage, and the **Claude API** with *your own key*.
+**Tauri** for desktop, **React** and **TypeScript** for the interface, and **SQLite** for local storage.
 
 ## Development
 
@@ -49,12 +59,12 @@ New interface packages are pinned to exact versions that are at least three days
 - `ui/` holds the React interface, its packages, and its build, type and lint settings.
 - `src/` holds the Rust app: its code, database schema, window settings, permissions and icons.
 
-The app creates its SQLite database, `study-slime.db`, in the system's app data folder when it starts. [Diesel](https://diesel.rs) handles its tables and queries.
+The app keeps everything in one SQLite database, `study-slime.db`, in the system's app data folder. [Diesel](https://diesel.rs) handles its tables and queries.
 
 To change the tables, install the Diesel command with `cargo install diesel_cli --no-default-features --features sqlite-bundled`, then in `src/`:
 
 1. Run `diesel migration generate --no-down <name>` and write the change in the new `up.sql`. Never edit a released migration.
-2. Run `diesel migration run --database-url target/schema.db`, which regenerates `src/src/schema.rs`. The app applies the migration to its own database when it next starts.
+2. Run `diesel migration run --database-url target/schema.db`, which regenerates `src/src/schema.rs`. List any new table in `src/diesel.toml` first. The app applies the migration to its own database when it next starts.
 
 ### Releasing
 
@@ -65,6 +75,8 @@ To change the tables, install the Diesel command with `cargo install diesel_cli 
 ## Learn more
 
 **[Product plan](docs/PRD.md)** covers the scope, milestones and open questions.
+
+**[Decisions](docs/DECISIONS.md)** covers how the app works now, and why.
 
 ## License
 
