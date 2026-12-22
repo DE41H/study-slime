@@ -69,6 +69,10 @@ Decided on 2026-12-22, when the sample data was replaced.
 - Adding a provider checks the key, or that the tool is installed and signed in, before saving it.
 - Claude Code and Codex run as the student's own installed and signed-in copies. StudySlime never sees their sign-in.
 - Agents work through the same tools whichever provider they use. Claude Code and Codex reach them by starting StudySlime with `serve-tools`, which speaks the Model Context Protocol.
+- Each API provider's teaching and fast models are named in `src/src/providers/api.rs`, so they need updating when a provider retires one. Claude Code follows its own newest Opus and Haiku, Codex uses its default model, and Ollama uses the largest or smallest installed model that can use tools.
+- OpenAI is reached through its Responses API, Claude through its Messages API, and the rest through the chat completions format they share.
+- The earlier messages in a chat are sent as one transcript, so any provider can take over a chat from another.
+- If Claude's API declines a message, Anthropic's own default fallback model is allowed to answer it.
 
 **Routing**
 
@@ -84,7 +88,7 @@ Decided on 2026-12-22, when the sample data was replaced.
 - Agents wrap technical terms as `{{term}}`. The app underlines them, and clicking one asks "What’s this?" in the chat. This replaces the PRD's "I don't know this term" button.
 - Agents can add notes, and change part of one, but can't delete them.
 - Agents find resources by adding a web address, which the app downloads. Only public `https` addresses are allowed, up to 50 MB.
-- The agent files a general chat into an existing subject. To move a chat, drag it in the chat list onto a subject or **General**. Its notes stay where they are, and agents never move a chat the student has placed.
+- The agent files a general chat into an existing subject. To move a chat, drag it in the chat list onto a subject or **General**. Its notes stay where they are, and agents never move a chat the student has placed. There is no way to move one with the keyboard yet.
 
 **Packages**
 

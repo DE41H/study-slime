@@ -58,11 +58,11 @@ function Reply({ exchange }: { exchange: Exchange }) {
 }
 
 export function ExchangeView({ exchange }: { exchange: Exchange }) {
-  const { question, agentName, noteId, addedToSubjectId } = exchange;
+  const { question, answer, agentName, noteId, addedToSubjectId } = exchange;
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
-    article.current?.scrollIntoView();
-  }, []);
+    article.current?.scrollIntoView({ block: answer === null ? "center" : "start" });
+  }, [answer]);
 
   return (
     <article className="exchange" ref={article}>

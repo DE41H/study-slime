@@ -67,7 +67,7 @@ pub const XAI: Service = Service {
     url: "https://api.grok.com/v1",
     check_path: "/models",
     teaching_model: "grok-4.7",
-    quick_model: "grok-4.3-latest",
+    quick_model: "grok-4.3",
 };
 
 pub const GROQ: Service = Service {
