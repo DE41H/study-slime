@@ -3,7 +3,7 @@
 ***Lessons built from your course handout, using only what you already know.***
 
 > [!NOTE]
-> **Early development:** the plan is written, the app is not built yet.
+> **Early development:** the app is an empty window for now, with no features built yet.
 
 ## The problem
 
@@ -29,7 +29,29 @@ AI tools remember your files, but *not which concepts you understand*.
 
 ## Built with
 
-**Tauri** for desktop, **SQLite** for local storage, and the **Claude API** with *your own key*.
+**Tauri** for desktop, **React** and **TypeScript** for the interface, **SQLite** for local storage, and the **Claude API** with *your own key*.
+
+## Development
+
+Install [Bun](https://bun.sh), [Rust](https://rustup.rs) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/), then run:
+
+```bash
+make install
+make dev
+```
+
+`make build` creates installers for the system you run it on. Without `make`, run the commands in the [Makefile](Makefile) directly.
+
+`bun run --cwd ui check` runs the type checker and linter, and every build runs it first. New packages are pinned to exact versions that are at least three days old, and their install scripts are skipped.
+
+- `ui/` holds the React interface, its packages, and its build, type and lint settings.
+- `src/` holds the Rust app: its code, window settings, permissions and icons.
+
+### Releasing
+
+1. Set the new `version` in `src/tauri.conf.json`, then commit and push it.
+2. Push a matching tag, such as `v0.1.0`. GitHub Actions builds the Windows, Mac and Linux installers and attaches them to a draft release.
+3. Test the draft's installers, then publish it.
 
 ## Learn more
 

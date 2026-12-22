@@ -32,7 +32,7 @@ A desktop app (Tauri) where a student:
 
 ## How it works
 
-- **App:** Tauri desktop app with a SQLite database stored locally.
+- **App:** Tauri desktop app with a React and TypeScript interface and a SQLite database stored locally.
 - **Data:** tables for concepts, edges (prerequisite links), mastery (unknown / unverified / known), lessons, notes, and events (flags and quiz results).
 - **AI:** a small LLMProvider interface. The MVP uses the Claude API with the student's own key. Local harnesses can plug in later.
 - **What Claude does:**
@@ -53,7 +53,7 @@ Team: Sreyash and Yatharth Gupta, about 2 hours a day each during vacation, buil
 - **Week 3:** Generate the lesson sequence in prerequisite order. Generate lessons limited to known concepts, with the check pass.
 - **Week 4:** Add the quiz gate, mastery states, skip, and "I already know this".
 - **Week 5:** Add notes for each lesson, the "I don't know this term" button with logging, and recaps for unverified concepts.
-- **Week 6:** Test ourselves on 3 real BITS handouts. Improve the prompts. Build installers for Windows and Mac.
+- **Week 6:** Test ourselves on 3 real BITS handouts. Improve the prompts. Build installers for Windows, Mac and Linux.
 - **Week 7:** Pilot with 20 BITS testers.
 - **Week 8:** Run the comparison with a plain Claude Project, fix issues, and prepare the CBC demo.
 
