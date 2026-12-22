@@ -1,8 +1,0 @@
-node_modules/
-dist/
-target/
-gen/
-graphify/.graphify_[pr]*
-graphify/cache/
-graphify/cost.json
-graphify/manifest.json
