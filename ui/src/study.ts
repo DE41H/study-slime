@@ -18,7 +18,7 @@ export interface Page {
 
 export type FolderImport =
   | { step: "start" | "scanning" | "adding" }
-  | { step: "review"; scan: FolderScan };
+  | { step: "review"; scan: FolderScan; unticked: string[] };
 
 export interface StudyState extends Library {
   page: Page;

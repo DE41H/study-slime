@@ -20,6 +20,7 @@ const ANSWER_TIMEOUT: Duration = Duration::from_mins(20);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const OUTPUT_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_PAUSE: Duration = Duration::from_millis(50);
+const CODEX_TOOL_SECONDS: u16 = 300;
 const WORKSPACE_PREFIX: &str = "agent-";
 const API_KEY_VARIABLES: [&str; 4] = [
     "ANTHROPIC_API_KEY",
@@ -80,7 +81,7 @@ pub fn ask_claude_code(request: &Request, toolbox: &Toolbox) -> Result<String, F
     };
     let (web_tools, allowed_tools) = match toolbox.job {
         Job::Chat(_) => ("WebSearch", "WebSearch,mcp__studyslime"),
-        Job::Preparing(_) => ("", "mcp__studyslime"),
+        Job::Preparing { .. } => ("", "mcp__studyslime"),
         Job::Sorting => ("", ""),
     };
     let transcript = request.transcript(toolbox, EARLIER_CHARACTERS)?;
@@ -151,6 +152,10 @@ pub fn ask_codex(request: &Request, toolbox: &Toolbox) -> Result<String, Failure
             ("mcp_servers.studyslime.command", json!(server.app)),
             ("mcp_servers.studyslime.args", json!(server.arguments)),
             ("mcp_servers.studyslime.required", json!(true)),
+            (
+                "mcp_servers.studyslime.tool_timeout_sec",
+                json!(CODEX_TOOL_SECONDS),
+            ),
             (
                 "mcp_servers.studyslime.default_tools_approval_mode",
                 json!("approve"),
@@ -307,29 +312,38 @@ struct Workspace {
 
 struct Server {
     app: PathBuf,
-    arguments: [String; 4],
+    arguments: Vec<String>,
 }
 
 impl Workspace {
     fn create(request: &Request, toolbox: &Toolbox) -> Result<Self, Failure> {
         let job = match toolbox.job {
-            Job::Chat(id) => Some(("chat", id)),
-            Job::Preparing(id) => Some(("notes", id)),
+            Job::Chat(id) => Some(("chat", id, None)),
+            Job::Preparing {
+                resource_id,
+                last_page,
+            } => Some(("notes", resource_id, Some(last_page))),
             Job::Sorting => None,
         };
-        let name = job.map_or_else(|| "import".to_owned(), |(kind, id)| format!("{kind}-{id}"));
+        let name = job.map_or_else(
+            || "import".to_owned(),
+            |(kind, id, _)| format!("{kind}-{id}"),
+        );
         let folder = toolbox
             .database
             .with_file_name(format!("{WORKSPACE_PREFIX}{name}"));
         let server = match job {
-            Some((kind, id)) => Some(Server {
+            Some((kind, id, last_page)) => Some(Server {
                 app: env::current_exe().map_err(|_| no_workspace())?,
                 arguments: [
                     "serve-tools".to_owned(),
                     toolbox.database.to_string_lossy().into_owned(),
                     kind.to_owned(),
                     id.to_string(),
-                ],
+                ]
+                .into_iter()
+                .chain(last_page.map(|page| page.to_string()))
+                .collect(),
             }),
             None => None,
         };

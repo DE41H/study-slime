@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use diesel::{QueryResult, prelude::*, upsert::excluded};
 use serde::Serialize;
@@ -6,7 +6,7 @@ use serde::Serialize;
 use crate::{
     database::{self, Problem},
     graph, library, passages,
-    providers::{Fit, Request, Router},
+    providers::{Fit, Request, Router, Unanswered},
     schema::{note_resources, notes, preparations},
     teaching,
     tools::{Job, Toolbox},
@@ -16,14 +16,20 @@ const INSTRUCTIONS: &str = include_str!("preparing.md");
 const PICTURES_AT_ONCE: i32 = 12;
 const TEXT_PAGES_AT_ONCE: i32 = 24;
 
-#[derive(Serialize, Queryable)]
+#[derive(Serialize, Queryable, Selectable)]
 #[serde(rename_all = "camelCase")]
 pub struct Preparation {
     resource_id: i32,
     pub state: String,
     pub pages_done: i32,
     pub overview_id: Option<i32>,
-    problem: Option<String>,
+    pub problem: Option<String>,
+}
+
+impl Preparation {
+    pub fn is_paused_by_student(&self) -> bool {
+        self.state == "paused" && self.problem.is_none()
+    }
 }
 
 #[derive(Serialize, Queryable)]
@@ -41,6 +47,7 @@ pub struct Section {
 
 pub fn all(connection: &mut SqliteConnection) -> QueryResult<Vec<Preparation>> {
     preparations::table
+        .select(Preparation::as_select())
         .order(preparations::resource_id)
         .load(connection)
 }
@@ -51,8 +58,51 @@ pub fn find(
 ) -> QueryResult<Option<Preparation>> {
     preparations::table
         .find(resource_id)
+        .select(Preparation::as_select())
         .first(connection)
         .optional()
+}
+
+pub fn first_unfinished(connection: &mut SqliteConnection, resource_id: i32) -> QueryResult<i32> {
+    Ok(find(connection, resource_id)?
+        .map_or(0, |preparation| preparation.pages_done)
+        .saturating_add(1))
+}
+
+pub fn is_done(
+    connection: &mut SqliteConnection,
+    resource_id: i32,
+    last_page: i32,
+) -> QueryResult<bool> {
+    Ok(first_unfinished(connection, resource_id)? > last_page)
+}
+
+pub fn is_paused_by_student(
+    connection: &mut SqliteConnection,
+    resource_id: i32,
+) -> QueryResult<bool> {
+    Ok(
+        find(connection, resource_id)?
+            .is_some_and(|preparation| preparation.is_paused_by_student()),
+    )
+}
+
+pub fn saved_changes(connection: &mut SqliteConnection, resource_id: i32) -> QueryResult<String> {
+    preparations::table
+        .find(resource_id)
+        .select(preparations::changes)
+        .first(connection)
+}
+
+pub fn record_change(
+    connection: &mut SqliteConnection,
+    resource_id: i32,
+    change: &str,
+) -> QueryResult<()> {
+    diesel::update(preparations::table.find(resource_id))
+        .set(preparations::changes.eq(preparations::changes.concat(change)))
+        .execute(connection)?;
+    Ok(())
 }
 
 pub fn note_resources(connection: &mut SqliteConnection) -> QueryResult<Vec<NoteResource>> {
@@ -111,6 +161,18 @@ pub fn pause(
             preparations::state.eq("paused"),
             preparations::problem.eq(problem),
         ))
+        .execute(connection)?;
+    Ok(())
+}
+
+fn explain_wait(
+    connection: &mut SqliteConnection,
+    resource_id: i32,
+    problem: &str,
+) -> QueryResult<()> {
+    diesel::update(preparations::table.find(resource_id))
+        .filter(preparations::state.eq("wanted"))
+        .set(preparations::problem.eq(problem))
         .execute(connection)?;
     Ok(())
 }
@@ -223,12 +285,14 @@ pub fn finish(
             preparations::state.eq(excluded(preparations::state)),
             preparations::pages_done.eq(excluded(preparations::pages_done)),
             preparations::overview_id.eq(excluded(preparations::overview_id)),
+            preparations::problem.eq(None::<String>),
+            preparations::changes.eq(""),
         ))
         .execute(connection)?;
     Ok(())
 }
 
-pub fn prepare_next(database: PathBuf, router: &Router) -> Result<(), Problem> {
+pub fn prepare_next(database: PathBuf, router: &Router) -> Result<Option<Duration>, Problem> {
     let connection = &mut database::open(&database)?;
     let next = preparations::table
         .filter(preparations::state.eq("wanted"))
@@ -237,11 +301,16 @@ pub fn prepare_next(database: PathBuf, router: &Router) -> Result<(), Problem> {
         .first(connection)
         .optional()?;
     if let Some(resource_id) = next
-        && let Err(Problem(problem)) = prepare(connection, database, router, resource_id)
+        && let Err(Unanswered { problem, rest }) =
+            prepare(connection, database, router, resource_id)
     {
+        if rest.is_some() {
+            explain_wait(connection, resource_id, &problem)?;
+            return Ok(rest);
+        }
         pause(connection, resource_id, Some(&problem))?;
     }
-    Ok(())
+    Ok(None)
 }
 
 fn prepare(
@@ -249,10 +318,11 @@ fn prepare(
     database: PathBuf,
     router: &Router,
     resource_id: i32,
-) -> Result<(), Problem> {
+) -> Result<(), Unanswered> {
     let resource = library::resource(connection, resource_id)?;
-    let section = next_section(connection, resource_id)?.ok_or("It has no pages left.")?;
-    let agent_ids = library::agent_ids(connection)?;
+    let section = next_section(connection, resource_id)?
+        .ok_or_else(|| Problem::from("It has no pages left."))?;
+    let agent_ids = library::agent_ids(connection).map_err(Problem::from)?;
     let request = Request {
         instructions: INSTRUCTIONS.to_owned(),
         earlier: Vec::new(),
@@ -269,13 +339,14 @@ fn prepare(
     };
     let toolbox = Toolbox {
         database,
-        job: Job::Preparing(resource_id),
+        job: Job::Preparing {
+            resource_id,
+            last_page: section.last_page,
+        },
     };
     let answered = router.reply(&agent_ids, &request, &toolbox);
-    let done = find(connection, resource_id)?.map_or(0, |preparation| preparation.pages_done);
-    if done >= section.last_page {
+    if toolbox.is_finished()? {
         return Ok(());
     }
-    answered?;
-    Err("The agent stopped before it finished these pages.".into())
+    answered.map(drop)
 }

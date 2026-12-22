@@ -49,7 +49,9 @@ pub const OPENAI: Service = Service {
 };
 
 pub const GEMINI: Service = Service {
-    protocol: Protocol::ChatCompletions,
+    protocol: Protocol::ChatCompletions {
+        answers_tools_first: false,
+    },
     url: "https://generativelanguage.googleapis.com/v1beta/openai",
     check_path: "/models",
     teaching_model: "gemini-helium",
@@ -58,7 +60,9 @@ pub const GEMINI: Service = Service {
 };
 
 pub const MISTRAL: Service = Service {
-    protocol: Protocol::ChatCompletions,
+    protocol: Protocol::ChatCompletions {
+        answers_tools_first: true,
+    },
     url: "https://api.mistral.ai/v1",
     check_path: "/models",
     teaching_model: "mistral-large-latest",
@@ -67,7 +71,9 @@ pub const MISTRAL: Service = Service {
 };
 
 pub const DEEPSEEK: Service = Service {
-    protocol: Protocol::ChatCompletions,
+    protocol: Protocol::ChatCompletions {
+        answers_tools_first: false,
+    },
     url: "https://api.deepseek.com",
     check_path: "/models",
     teaching_model: "deepseek-v4-pro",
@@ -76,7 +82,9 @@ pub const DEEPSEEK: Service = Service {
 };
 
 pub const XAI: Service = Service {
-    protocol: Protocol::ChatCompletions,
+    protocol: Protocol::ChatCompletions {
+        answers_tools_first: false,
+    },
     url: "https://api.grok.com/v1",
     check_path: "/models",
     teaching_model: "grok-4.7",
@@ -85,7 +93,9 @@ pub const XAI: Service = Service {
 };
 
 pub const GROQ: Service = Service {
-    protocol: Protocol::ChatCompletions,
+    protocol: Protocol::ChatCompletions {
+        answers_tools_first: false,
+    },
     url: "https://api.groq.com/openai/v1",
     check_path: "/models",
     teaching_model: "openai/gpt-oss-120b",
@@ -94,7 +104,9 @@ pub const GROQ: Service = Service {
 };
 
 pub const OPENROUTER: Service = Service {
-    protocol: Protocol::ChatCompletions,
+    protocol: Protocol::ChatCompletions {
+        answers_tools_first: false,
+    },
     url: "https://openrouter.ai/api/v1",
     check_path: "/key",
     teaching_model: "~anthropic/claude-opus-latest",
@@ -108,19 +120,28 @@ impl Service {
         get(&url, &self.protocol.headers(key)).map(drop)
     }
 
-    pub fn ask(&self, key: &str, request: &Request, toolbox: &Toolbox) -> Result<String, Failure> {
+    pub fn ask(
+        &self,
+        key: &str,
+        request: &Request,
+        toolbox: &Toolbox,
+        can_pass_on: bool,
+    ) -> Result<String, Failure> {
         let model = match request.fit {
             Fit::Teaching => self.teaching_model,
             Fit::Quick => self.quick_model,
         };
         converse(
-            self.protocol,
-            self.url,
-            &self.protocol.headers(key),
-            model,
+            &Model {
+                protocol: self.protocol,
+                url: self.url,
+                headers: &self.protocol.headers(key),
+                name: model,
+                reads_pictures: self.reads_pictures,
+            },
             request,
-            &toolbox.tools(self.reads_pictures),
             toolbox,
+            can_pass_on,
         )
     }
 }
@@ -129,16 +150,23 @@ pub fn check_ollama() -> Result<(), Failure> {
     ollama_model(Fit::Teaching).map(drop)
 }
 
-pub fn ask_ollama(request: &Request, toolbox: &Toolbox) -> Result<String, Failure> {
+pub fn ask_ollama(
+    request: &Request,
+    toolbox: &Toolbox,
+    can_pass_on: bool,
+) -> Result<String, Failure> {
     let model = retrying(|| ollama_model(request.fit))?;
     converse(
-        Protocol::Ollama,
-        &format!("{OLLAMA_URL}/api"),
-        &[],
-        &model,
+        &Model {
+            protocol: Protocol::Ollama,
+            url: &format!("{OLLAMA_URL}/api"),
+            headers: &[],
+            name: &model,
+            reads_pictures: false,
+        },
         request,
-        &toolbox.tools(false),
         toolbox,
+        can_pass_on,
     )
 }
 
@@ -183,7 +211,7 @@ fn ollama_model(fit: Fit) -> Result<String, Failure> {
 enum Protocol {
     Messages,
     Responses,
-    ChatCompletions,
+    ChatCompletions { answers_tools_first: bool },
     Ollama,
 }
 
@@ -199,23 +227,45 @@ struct Step {
     text: String,
 }
 
-fn converse(
+struct Model<'a> {
     protocol: Protocol,
-    url: &str,
-    headers: &[(&str, String)],
-    model: &str,
+    url: &'a str,
+    headers: &'a [(&'a str, String)],
+    name: &'a str,
+    reads_pictures: bool,
+}
+
+fn converse(
+    &Model {
+        protocol,
+        url,
+        headers,
+        name,
+        reads_pictures,
+    }: &Model,
     request: &Request,
-    tools: &[Tool],
     toolbox: &Toolbox,
+    can_pass_on: bool,
 ) -> Result<String, Failure> {
+    let tools = toolbox.tools(reads_pictures || can_pass_on);
+    let wants_picture = |call: &Call| {
+        tools
+            .iter()
+            .any(|tool| tool.gives_pictures && tool.name == call.name)
+    };
     let url = format!("{url}{}", protocol.path());
     let transcript = request.transcript(toolbox, protocol.earlier_characters())?;
     let mut messages = vec![json!({ "role": "user", "content": transcript })];
     for round in 1..=MAX_ROUNDS {
-        let body = protocol.body(model, request, &messages, tools, round < MAX_ROUNDS);
+        let body = protocol.body(name, request, &messages, &tools, round < MAX_ROUNDS);
         let step = retrying(|| protocol.read(&post(&url, headers, &body)?))?;
         if step.calls.is_empty() {
             return Ok(step.text);
+        }
+        if !reads_pictures && step.calls.iter().any(wants_picture) {
+            return Err(Failure::Permanent(
+                "can't see pictures of pages.".to_owned(),
+            ));
         }
         messages.extend(step.messages);
         let results = step
@@ -234,14 +284,14 @@ impl Protocol {
         match self {
             Self::Messages => "/messages",
             Self::Responses => "/responses",
-            Self::ChatCompletions => "/chat/completions",
+            Self::ChatCompletions { .. } => "/chat/completions",
             Self::Ollama => "/chat",
         }
     }
 
     const fn earlier_characters(self) -> usize {
         match self {
-            Self::Messages | Self::Responses | Self::ChatCompletions => EARLIER_CHARACTERS,
+            Self::Messages | Self::Responses | Self::ChatCompletions { .. } => EARLIER_CHARACTERS,
             Self::Ollama => OLLAMA_EARLIER_CHARACTERS,
         }
     }
@@ -256,7 +306,7 @@ impl Protocol {
                     "server-side-fallback-2026-07-01".to_owned(),
                 ),
             ],
-            Self::Responses | Self::ChatCompletions | Self::Ollama => {
+            Self::Responses | Self::ChatCompletions { .. } | Self::Ollama => {
                 vec![("authorization", format!("Bearer {key}"))]
             }
         }
@@ -279,7 +329,7 @@ impl Protocol {
         let mut body = match self {
             Self::Messages => json!({
                 "model": model,
-                "max_tokens": 16000,
+                "max_tokens": 32000,
                 "system": request.instructions,
                 "messages": messages,
                 "output_config": { "effort": effort },
@@ -294,7 +344,7 @@ impl Protocol {
                 "input": messages,
                 "reasoning": { "effort": effort },
             }),
-            Self::ChatCompletions => json!({ "model": model, "messages": with_system() }),
+            Self::ChatCompletions { .. } => json!({ "model": model, "messages": with_system() }),
             Self::Ollama => json!({
                 "model": model,
                 "messages": with_system(),
@@ -322,10 +372,10 @@ impl Protocol {
                 ("tools".to_owned(), described),
                 ("tool_choice".to_owned(), json!(choice)),
             ],
-            Self::ChatCompletions | Self::Ollama if offer_tools => {
+            Self::ChatCompletions { .. } | Self::Ollama if offer_tools => {
                 vec![("tools".to_owned(), described)]
             }
-            Self::ChatCompletions | Self::Ollama => Vec::new(),
+            Self::ChatCompletions { .. } | Self::Ollama => Vec::new(),
         }
     }
 
@@ -343,7 +393,7 @@ impl Protocol {
                 "parameters": tool.parameters,
                 "strict": false,
             }),
-            Self::ChatCompletions | Self::Ollama => json!({
+            Self::ChatCompletions { .. } | Self::Ollama => json!({
                 "type": "function",
                 "function": {
                     "name": tool.name,
@@ -358,7 +408,7 @@ impl Protocol {
         let step = match self {
             Self::Messages => read_messages(response),
             Self::Responses => read_responses(response),
-            Self::ChatCompletions => read_chat_completion(response),
+            Self::ChatCompletions { .. } => read_chat_completion(response),
             Self::Ollama => read_ollama(response),
         }?;
         if step.calls.is_empty() && step.text.trim().is_empty() {
@@ -394,7 +444,9 @@ impl Protocol {
                     })
                 })
                 .collect(),
-            Self::ChatCompletions => {
+            Self::ChatCompletions {
+                answers_tools_first,
+            } => {
                 let mut pictures = Vec::new();
                 let mut text_and_pictures = |result: Result<Output, String>| match result {
                     Ok(Output { text, images }) => {
@@ -413,6 +465,11 @@ impl Protocol {
                     })
                     .collect();
                 if !pictures.is_empty() {
+                    if answers_tools_first {
+                        messages.push(
+                            json!({ "role": "assistant", "content": "Show me the pictures." }),
+                        );
+                    }
                     let parts: Vec<Value> = iter::once(
                         json!({ "type": "text", "text": "The pictures your tools returned, in order:" }),
                     )

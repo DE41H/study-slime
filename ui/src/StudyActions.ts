@@ -104,11 +104,13 @@ export class StudyActions {
   async removeResource({ id, subjectId }: Resource) {
     await this.#change(async () => {
       await backend.removeResource(id);
+      this.#triedResourceIds.delete(id);
       this.#open({ name: "subject", id: subjectId });
     });
   }
 
   async makeNotes(resourceId: number) {
+    this.#noteMaker.stopWaiting();
     await this.#change(async () => backend.makeNotes(resourceId));
   }
 
@@ -125,7 +127,11 @@ export class StudyActions {
       const folder = await backend.chooseFolder();
       if (folder !== null) {
         this.#showImport({ step: "scanning" });
-        this.#showImport({ step: "review", scan: await backend.scanFolder(folder) });
+        this.#showImport({
+          step: "review",
+          scan: await backend.scanFolder(folder),
+          unticked: [],
+        });
       }
     } catch (error) {
       this.#showImport({ step: "start" });
@@ -178,6 +184,7 @@ export class StudyActions {
 
   async addAgent(providerId: string, apiKey: string | null) {
     await backend.addAgent(providerId, apiKey);
+    this.#noteMaker.stopWaiting();
     await this.reload();
   }
 

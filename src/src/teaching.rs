@@ -113,6 +113,10 @@ fn describe_resource(
             .map_or_else(String::new, |id| format!(", overview: note {id}"));
         let progress = match preparation.state.as_str() {
             "ready" => "notes made".to_owned(),
+            "paused" if preparation.is_paused_by_student() => format!(
+                "the student paused its notes after page {}",
+                preparation.pages_done
+            ),
             "paused" => format!("notes stopped after page {}", preparation.pages_done),
             _ => format!("notes being made, page {} so far", preparation.pages_done),
         };

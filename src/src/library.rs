@@ -42,7 +42,7 @@ pub struct Resource {
     pub id: i32,
     pub subject_id: i32,
     pub name: String,
-    media_type: String,
+    pub media_type: String,
     added_by: String,
     pub reading: String,
     #[diesel(select_expression = page_count())]

@@ -35,7 +35,10 @@ fn serve_tools(mut arguments: env::Args) -> Result<(), Box<dyn Error>> {
     let id = arguments.next().ok_or("missing the id")?.parse()?;
     let job = match kind.as_str() {
         "chat" => tools::Job::Chat(id),
-        "notes" => tools::Job::Preparing(id),
+        "notes" => tools::Job::Preparing {
+            resource_id: id,
+            last_page: arguments.next().ok_or("missing the last page")?.parse()?,
+        },
         _ => return Err("unknown kind of job".into()),
     };
     Ok(providers::mcp::serve(&tools::Toolbox { database, job })?)

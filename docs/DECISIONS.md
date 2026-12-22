@@ -60,8 +60,9 @@ Decided on 2026-12-22, when the sample data was replaced.
 
 - Everything is kept in the SQLite database, including the contents of added files. Removing a resource deletes its contents too.
 - The first tables, for handouts, concepts and lessons, were never used, so a migration replaced them with subjects, notes, resources, passages, sessions, exchanges and agents.
-- The interface reads the text of each added file and saves it as searchable passages. PDFs, web pages and plain text can be read. Handwritten notes, scans and photos have no text at first, so agents look at them as pictures. Other files can be opened but not read by agents.
-- A page whose every line also appears on most other pages, such as a scanner app's watermark, counts as having no text.
+- The interface reads the text of each added file and saves it as searchable passages. PDFs, web pages and plain text can be read. Web pages and text files have no pages of their own, so they are split into pages of up to 3,000 characters, without embedded data such as images in a notebook. Handwritten notes, scans and photos have no text at first, so agents look at them as pictures. Other files can be opened but not read by agents.
+- The image decoders and character maps of the PDF reader are bundled with the app. Without them, many scans are drawn as blank pages.
+- A PDF page whose every line also appears on most other pages, such as a scanner app's watermark, counts as having no text.
 - If a file can't be opened for reading, the error is shown and the file is tried again when the app next starts.
 - Text files and web pages are read in the encoding they declare, or UTF-8.
 - If a student and an agent change the same note at once, both changes are kept. Where they changed the same part, the student's version comes first, followed by the agent's.
@@ -80,7 +81,7 @@ Decided on 2026-12-22, when the sample data was replaced.
 
 **Routing**
 
-- Claude Code, Codex and Ollama are tried before any provider with an API key, to keep costs down. Within each group, the best fit goes first.
+- Claude Code, Codex and Ollama are tried before any provider with an API key, to keep costs down. Within each group, the best fit goes first. If the model answering asks for pictures of pages and can't see them, the message goes to the next provider, when one of those left can.
 - A short follow-up in a chat gets the provider's fast model, unless the last answer saved something, since the follow-up may be telling it to carry on. "Explain this" always counts as short. Everything else gets the teaching model.
 - A temporary error is retried twice, briefly, before moving to the next provider.
 - Every change an agent saves is recorded with its message. A retry, or the next provider, is told what is already saved so it doesn't repeat it.
@@ -112,7 +113,8 @@ Decided on 2026-12-22, when the sample data was replaced.
 - The provider's fast model does this. On twelve pages of real handwriting it copied nearly everything correctly, in about two minutes, for a few cents of usage.
 - `note_resources` links notes to the resources they came from. A concept taught by two resources has one note, linked to both. The note and the resource each show the link.
 - An agent works through 12 pages at a time if any are pictures, or up to 24 if they all have text. It saves the text of pictures too, so they can be searched. `preparations` keeps how far each resource is, so the work carries on after the app is closed.
-- The resource's page shows the progress, with **Pause** and **Make notes**. If the agent fails, such as when a plan's usage runs out, the work stops there with the reason until **Make notes** is clicked.
+- The resource's page shows the progress, with **Pause** and **Make notes**. If a provider is rate-limited or out of usage, all the work waits for its rest to end, then carries on, and the resource's page says why. After any other failure, that resource stops with the reason until **Make notes** is clicked. Agents never restart notes the student paused.
+- If one provider stops before the pages are finished, the next one is told what is already saved and carries on.
 - Without an AI provider, nothing is made. Once there is one, the notes are made when the student asks about the resource in a chat, or clicks **Make notes**. The same goes for resources that were added before this existed. They aren't all started at once, because that could use up a plan.
 - Making notes only adds to the end of an existing note, so it can't change what the student wrote.
 - Removing a resource keeps its notes, because the student may have edited or learned from them.

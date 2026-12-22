@@ -11,7 +11,9 @@ function progressOf(preparation: Preparation | undefined, pages: number): string
   const { state, pagesDone, problem } = preparation;
   const done = `${pagesDone} of ${pages} ${pages === 1 ? "page" : "pages"} done.`;
   if (state === "wanted") {
-    return `Making notes. ${done}`;
+    return problem === null
+      ? `Making notes. ${done}`
+      : `Waiting to carry on. ${done} ${problem}`;
   }
   return problem === null ? `Paused. ${done}` : `Stopped. ${done} ${problem}`;
 }

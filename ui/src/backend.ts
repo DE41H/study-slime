@@ -72,7 +72,7 @@ export const backend = {
     run<null>("save_picture", { wanted, picture }),
   makeNotes: async (resourceId: number) => run<null>("make_notes", { resourceId }),
   pauseNotes: async (resourceId: number) => run<null>("pause_notes", { resourceId }),
-  prepareNext: async () => run<null>("prepare_next"),
+  prepareNext: async () => run<number | null>("prepare_next"),
   addSuggestion: async (suggestionId: number) =>
     run<null>("add_suggestion", { suggestionId }),
   chooseFolder: async () => run<string | null>("choose_folder"),

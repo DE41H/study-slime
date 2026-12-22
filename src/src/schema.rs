@@ -62,6 +62,7 @@ diesel::table! {
         pages_done -> Integer,
         overview_id -> Nullable<Integer>,
         problem -> Nullable<Text>,
+        changes -> Text,
     }
 }
 

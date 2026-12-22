@@ -2,9 +2,9 @@
 
 The tools an agent can use while it answers a message, or while it makes notes from a resource. The exact wording each agent sees, including every argument, is in [`src/src/tools/described.rs`](../src/src/tools/described.rs). How it should use them is in [`src/src/teaching.md`](../src/src/teaching.md).
 
-Every provider gets the same tools, except that `survey_pages` and `view_pages` are left out for models that can't see pictures: Ollama, DeepSeek and Groq.
+Every provider gets the same tools, except that `survey_pages` and `view_pages` are left out for models that can't see pictures: Ollama, DeepSeek and Groq. They get them only when a provider that can see pictures is still to be tried, and calling one passes the message on to it.
 
-While it makes notes, an agent gets only `survey_pages`, `view_pages`, `save_page_text`, `read_resource`, `search_notes`, `read_notes`, `add_notes`, `edit_note` and `finish_pages`. It can only read that one resource, and only add to the end of existing notes. How it should work is in [`src/src/preparing.md`](../src/src/preparing.md).
+While it makes notes, an agent gets only `survey_pages`, `view_pages`, `save_page_text`, `read_resource`, `search_notes`, `read_notes`, `add_notes`, `edit_note` and `finish_pages`. It can only read that one resource, and only add to the end of existing notes in the same subject. How it should work is in [`src/src/preparing.md`](../src/src/preparing.md).
 
 Opening a resource in a chat with `outline_resource`, `read_resource`, `survey_pages` or `view_pages` starts its notes if it never had any.
 
@@ -36,7 +36,7 @@ The graph is the notes and the `[[links]]` between them, so changing a note chan
 
 | Tool | What it does |
 | --- | --- |
-| `make_notes` | Starts or resumes making notes from whole resources, in the background. |
+| `make_notes` | Starts or resumes making notes from whole resources, in the background. It leaves resources the student paused alone. |
 | `finish_pages` | Adds the finished pages to the resource's overview note. Only while making notes. |
 | `check_graph` | Counts notes and links, and lists broken links, unlinked notes and empty notes. |
 | `search_notes` | Finds notes by keyword. |
@@ -55,5 +55,5 @@ They can't delete anything, download a file without the student, or read files o
 
 1. Describe it in `described.rs`, including every argument.
 2. Write it in `tools/reading.rs` or `tools/writing.rs`.
-3. Add its name to `read` or `write` in `tools.rs`, and to `write_prepared` and `PREPARING_TOOLS` if it is also for making notes. Tools in `write` are recorded with the message, so a retry doesn't repeat them.
+3. Add its name to `read` or `write` in `tools.rs`, and to `write_prepared` and `PREPARING_TOOLS` if it is also for making notes. What they save is recorded with the message or the resource, so a retry doesn't repeat it.
 4. Add it to this page, and to `teaching.md` if agents need to know when to use it.

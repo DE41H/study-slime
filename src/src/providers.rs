@@ -104,6 +104,26 @@ pub struct Reply {
     pub answer: String,
 }
 
+pub struct Unanswered {
+    pub problem: String,
+    pub rest: Option<Duration>,
+}
+
+impl From<Problem> for Unanswered {
+    fn from(Problem(problem): Problem) -> Self {
+        Self {
+            problem,
+            rest: None,
+        }
+    }
+}
+
+impl From<Unanswered> for Problem {
+    fn from(unanswered: Unanswered) -> Self {
+        Self(unanswered.problem)
+    }
+}
+
 pub struct Provider {
     pub id: &'static str,
     pub name: &'static str,
@@ -241,12 +261,18 @@ impl Provider {
         }
     }
 
-    fn ask(&self, key: &str, request: &Request, toolbox: &Toolbox) -> Result<String, Failure> {
+    fn ask(
+        &self,
+        key: &str,
+        request: &Request,
+        toolbox: &Toolbox,
+        can_pass_on: bool,
+    ) -> Result<String, Failure> {
         match &self.backend {
             Backend::ClaudeCode => retrying(|| installed::ask_claude_code(request, toolbox)),
             Backend::Codex => retrying(|| installed::ask_codex(request, toolbox)),
-            Backend::Ollama => api::ask_ollama(request, toolbox),
-            Backend::Online(service) => service.ask(key, request, toolbox),
+            Backend::Ollama => api::ask_ollama(request, toolbox, can_pass_on),
+            Backend::Online(service) => service.ask(key, request, toolbox, can_pass_on),
         }
     }
 }
@@ -269,36 +295,54 @@ impl Router {
         agent_ids: &[String],
         request: &Request,
         toolbox: &Toolbox,
-    ) -> Result<Reply, String> {
+    ) -> Result<Reply, Unanswered> {
         let mut providers: Vec<&Provider> = PROVIDERS
             .iter()
             .filter(|provider| agent_ids.iter().any(|id| id == provider.id))
             .collect();
         if providers.is_empty() {
-            return Err("Add an AI provider in Settings, then try again.".to_owned());
+            return Err(Problem::from("Add an AI provider in Settings, then try again.").into());
         }
         providers.retain(|provider| !request.needs_pictures || provider.reads_pictures());
         if providers.is_empty() {
-            return Err(
-                "Handwritten and scanned pages need Claude Code, Codex, or an online provider whose models can see pictures. Add one in Settings, then try again."
-                    .to_owned(),
-            );
+            return Err(Problem::from(
+                "Handwritten and scanned pages need Claude Code, Codex, or an online provider whose models can see pictures. Add one in Settings, then try again.",
+            )
+            .into());
         }
         providers.sort_by_key(|provider| (provider.needs_key, provider.rank(request.fit)));
 
         let mut problems = vec!["No agent could answer.".to_owned()];
-        for provider in providers {
-            match self.ask(provider, request, toolbox) {
-                Ok(answer) => {
+        let mut rest: Option<Duration> = None;
+        for (index, provider) in providers.iter().enumerate() {
+            toolbox.check_running()?;
+            let can_pass_on = providers
+                .iter()
+                .skip(index.saturating_add(1))
+                .any(|other| other.reads_pictures());
+            match self.ask(provider, request, toolbox, can_pass_on) {
+                Ok(answer) if toolbox.is_finished()? => {
                     return Ok(Reply {
                         agent_name: provider.name.to_owned(),
                         answer,
                     });
                 }
-                Err(reason) => problems.push(format!("{} {reason}", provider.name)),
+                Ok(_) => problems.push(format!(
+                    "{} stopped before it finished these pages.",
+                    provider.name
+                )),
+                Err(failure) => {
+                    problems.push(format!("{} {}", provider.name, failure.reason()));
+                    if let Failure::Resting(length, _) = failure {
+                        rest = Some(rest.map_or(length, |shortest| shortest.min(length)));
+                    }
+                }
             }
         }
-        Err(problems.join(" "))
+        Err(Unanswered {
+            problem: problems.join(" "),
+            rest,
+        })
     }
 
     fn ask(
@@ -306,42 +350,44 @@ impl Router {
         provider: &Provider,
         request: &Request,
         toolbox: &Toolbox,
-    ) -> Result<String, String> {
+        can_pass_on: bool,
+    ) -> Result<String, Failure> {
         let key = if provider.needs_key {
-            read_key(provider.id)?
+            read_key(provider.id).map_err(Failure::Permanent)?
         } else {
             String::new()
         };
-        if let Some(reason) = self.resting(provider.id, &key) {
-            return Err(reason);
+        if let Some(resting) = self.resting(provider.id, &key) {
+            return Err(resting);
         }
-        provider.ask(&key, request, toolbox).map_err(|failure| {
-            let reason = failure.reason().to_owned();
-            if let Failure::Resting(length, _) = failure {
-                self.rests
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(
-                        provider.id,
-                        Rest {
-                            key,
-                            started: Instant::now(),
-                            length,
-                            reason: reason.clone(),
-                        },
-                    );
-            }
-            reason
-        })
+        let answered = provider.ask(&key, request, toolbox, can_pass_on);
+        if let Err(Failure::Resting(length, reason)) = &answered {
+            self.rests
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(
+                    provider.id,
+                    Rest {
+                        key,
+                        started: Instant::now(),
+                        length: *length,
+                        reason: reason.clone(),
+                    },
+                );
+        }
+        answered
     }
 
-    fn resting(&self, provider_id: &str, key: &str) -> Option<String> {
+    fn resting(&self, provider_id: &str, key: &str) -> Option<Failure> {
         self.rests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(provider_id)
-            .filter(|rest| rest.key == key && rest.started.elapsed() < rest.length)
-            .map(|rest| rest.reason.clone())
+            .filter(|rest| rest.key == key)
+            .and_then(|rest| {
+                let remaining = rest.length.checked_sub(rest.started.elapsed())?;
+                Some(Failure::Resting(remaining, rest.reason.clone()))
+            })
     }
 }
 

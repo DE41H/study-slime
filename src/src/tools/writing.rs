@@ -183,7 +183,12 @@ pub fn make_notes(
     let mut started = Vec::new();
     let mut problems = Vec::new();
     for id in &arguments.resource_ids {
-        match preparing::start(connection, *id) {
+        let start = if preparing::is_paused_by_student(connection, *id)? {
+            Err("the student paused its notes. Only they can carry on, with Make notes on the resource's page.".into())
+        } else {
+            preparing::start(connection, *id)
+        };
+        match start {
             Ok(()) => started.push(id.to_string()),
             Err(Problem(problem)) => problems.push(format!("Resource {id}: {problem}")),
         }
@@ -202,18 +207,21 @@ pub fn make_notes(
 pub fn finish_pages(
     connection: &mut SqliteConnection,
     resource_id: i32,
+    last_page: i32,
     arguments: &FinishPages,
 ) -> Result<String, Problem> {
-    let section = preparing::next_section(connection, resource_id)?
-        .filter(|section| section.first_page <= arguments.last_page)
-        .ok_or("Those pages are already finished. You are done.")?;
-    if section.last_page != arguments.last_page {
-        return Err(format!("Your pages end at page {}.", section.last_page).into());
+    if preparing::is_done(connection, resource_id, last_page)? {
+        return Err("Those pages are already finished. You are done.".into());
     }
-    if !section.pictures.is_empty() {
+    if arguments.last_page != last_page {
+        return Err(format!("Your pages end at page {last_page}.").into());
+    }
+    let first_page = preparing::first_unfinished(connection, resource_id)?;
+    let pictures = passages::without_text(connection, resource_id, first_page, last_page)?;
+    if !pictures.is_empty() {
         return Err(format!(
             "These pages have no text yet: {}. Save it with save_page_text first, or [blank page] if there is nothing on them.",
-            passages::ranges(&section.pictures)
+            passages::ranges(&pictures)
         )
         .into());
     }
@@ -234,11 +242,11 @@ pub fn finish_pages(
         .collect::<Vec<_>>();
     let text = format!(
         "## Pages: {}\n\n{}\n\n{}",
-        passages::ranges(&(section.first_page..=section.last_page).collect::<Vec<_>>()),
+        passages::ranges(&(first_page..=last_page).collect::<Vec<_>>()),
         arguments.summary.trim(),
         topics.join("\n")
     );
-    preparing::finish(connection, resource_id, section.last_page, &text)?;
+    preparing::finish(connection, resource_id, last_page, &text)?;
     Ok("Finished. You are done.".to_owned())
 }
 
@@ -288,8 +296,13 @@ pub fn edit_note(
     arguments: &EditNote,
 ) -> Result<String, Problem> {
     let note = library::note(connection, arguments.note_id)?;
-    if matches!(job, Job::Preparing(_)) && !arguments.old_text.is_empty() {
-        return Err("Only add to the end of this note. Leave old_text empty.".into());
+    if let Job::Preparing { resource_id, .. } = job {
+        if !arguments.old_text.is_empty() {
+            return Err("Only add to the end of this note. Leave old_text empty.".into());
+        }
+        if note.subject_id != library::resource(connection, resource_id)?.subject_id {
+            return Err(format!("Note {} is in another subject. Leave it alone.", note.id).into());
+        }
     }
     let text = edited(&note.text, &arguments.old_text, &arguments.new_text)?;
     library::edit_note(connection, note.id, &text)?;
@@ -304,7 +317,7 @@ fn credit(connection: &mut SqliteConnection, job: Job, note_id: i32) -> Result<(
                 .set(exchanges::note_id.eq(note_id))
                 .execute(connection)?;
         }
-        Job::Preparing(resource_id) => preparing::link(connection, note_id, resource_id)?,
+        Job::Preparing { resource_id, .. } => preparing::link(connection, note_id, resource_id)?,
         Job::Sorting => {}
     }
     Ok(())
