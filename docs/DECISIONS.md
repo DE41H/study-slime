@@ -16,27 +16,38 @@ These replace the one-handout, lesson-by-lesson interface described in the [PRD]
   - **Resources** are files the student adds, or that an agent finds. Clicking one opens it.
   - **Notes** are Markdown files, usually written by the agents.
   - **Sessions** are past chats with an agent about the subject.
-- **Knowledge graph** covers every subject and behaves like Obsidian's: points are joined by springs, notes from the same subject clump together, and it can be dragged, panned and zoomed.
+- **Knowledge graph** covers every subject and behaves like Obsidian's: linked notes pull on each other, notes from the same subject clump together, and it can be dragged, panned and zoomed. It slowly opens out from the centre, then rests. Movement is smooth and never bounces.
 - There are no chapters. An earlier version the same day had them.
+
+### Agent routing
+
+Students never pick an agent. Routing rules choose one for each message, from the providers added in Settings:
+
+1. **Fit:** rank the models by how well they suit the message, such as teaching a hard concept or answering a quick question.
+2. **Usage:** skip any provider with no usage left, or that is rate limited.
+3. **Retries:** if a request fails, retry briefly, then move to the next best model.
+4. **Failure:** if every provider fails, say so in the chat and keep the message so it can be sent again.
+
+Each reply names the agent that wrote it. None of this is built yet: for now the first provider in the list is always used, and replies are samples.
 
 ### Look
 
 - Plain and familiar, like Notion: one focused page at a time, with nothing decorative.
-- Dark only: pitch black, greys and off-white text. The only colours are the app icon and the window buttons.
+- Dark only: pitch black, greys and off-white text. The only colour is the app icon.
 - Buttons are quiet: no borders or fills until hovered, apart from the main action.
 - Spacing follows the golden ratio, so each step is 1.618 times the last.
 - Headings use IBM Plex Serif, everything else uses Adwaita Sans, and code uses IBM Plex Mono. All three ship with the app, so it looks the same on every system, and their open licences are in `ui/public/fonts/`.
-- The system title bar is hidden. Close, minimise and maximise sit above Settings as macOS-style coloured dots, and the window moves by dragging its top edge or the sidebar.
+- The system title bar is replaced by our own dark one, with the app name and plain minimise, maximise and close icons. It stays hidden until the pointer reaches the top edge, and the window moves by dragging it or the sidebar.
 
 ### Choices made while building it
 
 These were not specified, so change them if they are wrong.
 
 - Each note is one point in the graph. Writing `[[Note name]]` in a note links the two.
-- A note starts as "learning" and becomes "known" when the student clicks "I understand this".
+- A note starts as "learning" and becomes "known" when the student clicks "Mark as known".
 - Students can write and edit notes too.
 - A session is named after its first question.
-- The agent is chosen on the left of the message box. Enter sends, and Shift+Enter starts a new line.
+- Enter sends, and Shift+Enter starts a new line.
 - Each AI provider can be added once. Adding it again replaces its key.
 - The graph physics is our own code, to avoid adding a package. It compares every pair of notes, so it may slow down with many hundreds of them.
 - The window buttons use Tauri's built-in global API, also to avoid adding a package.
@@ -53,6 +64,7 @@ Only the interface exists. Everything standing in for a real feature has a comme
 
 ### Still to decide
 
+- **Routing details:** which models suit which messages, how many retries to allow, and how to read the remaining usage, since not every provider reports it.
 - **API keys:** where to store them safely, such as the system keychain.
 - **Wrongly placed chats:** there is no way yet to move a chat out of a subject.
 - **App icon:** the icon is still the default Tauri logo. Running `tauri icon` on a new image replaces every size, and the sidebar uses the same file.

@@ -3,7 +3,7 @@
 ***Lessons built from your course handout, using only what you already know.***
 
 > [!NOTE]
-> **Early development:** the app is an empty window for now, with no features built yet.
+> **Early development:** the app shows its interface with sample data. Agents don't connect yet, and nothing is saved.
 
 ## The problem
 
