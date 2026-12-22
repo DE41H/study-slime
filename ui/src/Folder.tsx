@@ -5,11 +5,11 @@ import { PageLink } from "./PageLink";
 import { useStudy } from "./useStudy";
 
 interface FolderProps {
-  subjectId: string;
+  subjectId: number;
   name: string;
   icon: IconName;
   opens: PageName;
-  items: { id: string; subjectId?: string | undefined; name: string }[];
+  items: { id: number; subjectId: number | null; name: string }[];
   addControl: ReactNode;
 }
 

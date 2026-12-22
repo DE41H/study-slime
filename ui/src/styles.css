@@ -160,6 +160,12 @@ select:hover,
   outline-offset: 1px;
 }
 
+button:disabled {
+  background: transparent;
+  color: var(--control-line);
+  cursor: default;
+}
+
 .primary {
   background: var(--selected);
   color: var(--ink);
@@ -275,7 +281,7 @@ select:hover,
   gap: var(--space-4);
   min-width: 0;
   padding: var(--space-6) max(var(--space-4), 50% - 24rem);
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 .page header {
@@ -419,7 +425,7 @@ textarea:focus-visible {
   gap: var(--space-4);
   min-width: 0;
   padding: var(--space-5) max(var(--space-4), 50% - 22rem) 0;
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 .conversation[data-started="false"] {
@@ -506,8 +512,21 @@ textarea:focus-visible {
   color: var(--ink);
 }
 
-.exchange .markdown {
+.reply {
   width: 100%;
+  min-width: 0;
+}
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+.failed button {
+  color: var(--ink);
 }
 
 .taught {
@@ -564,7 +583,8 @@ textarea:focus-visible {
   color: var(--black);
 }
 
-.composer:has(:placeholder-shown) .send {
+.composer:has(:placeholder-shown) .send,
+.send:disabled {
   background: var(--line);
   color: var(--muted);
 }
@@ -638,15 +658,100 @@ dialog label {
   gap: var(--space-1);
 }
 
+.problem {
+  position: fixed;
+  top: var(--space-3);
+  left: 50%;
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: min(32rem, calc(100% - 2 * var(--space-6)));
+  max-height: 40%;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--space-2);
+  background: var(--raised);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  translate: -50%;
+}
+
+.problem p {
+  align-self: center;
+  min-width: 0;
+}
+
+.problem:empty,
+dialog [role="alert"]:empty {
+  display: none;
+}
+
+.drop-targets {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  max-height: 100%;
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--black);
+}
+
+.drop-targets .row > * {
+  pointer-events: none;
+}
+
+.drop-targets [data-over="true"] {
+  background: var(--selected);
+}
+
+.term {
+  position: relative;
+  display: inline;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline dotted var(--control-line);
+  text-underline-offset: 0.2em;
+}
+
+.term:hover {
+  background: transparent;
+}
+
+.term small {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 1;
+  display: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--space-1);
+  background: var(--raised);
+  color: var(--ink);
+  font: 400 var(--small)/1.618 "Adwaita Sans", system-ui, sans-serif;
+  white-space: nowrap;
+  translate: -50%;
+}
+
+.term:enabled:is(:hover, :focus-visible) small {
+  display: block;
+}
+
 .markdown {
-    overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
 }
 
 .markdown > * + * {
   margin-top: var(--space-3);
 }
 
-.markdown > :is(h2, h3) {
+.markdown > :is(h2, h3):not(:first-child) {
   margin-top: var(--space-4);
 }
 
@@ -658,9 +763,48 @@ dialog label {
   white-space: pre-line;
 }
 
-.markdown ul {
+.markdown :is(ul, ol) {
   padding-left: 1.25rem;
+}
+
+.markdown ul {
   list-style: disc;
+}
+
+.markdown li:has(> input) {
+  list-style: none;
+}
+
+.markdown li > input {
+  min-height: 0;
+  accent-color: var(--muted);
+}
+
+.markdown blockquote {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--control-line);
+  color: var(--muted);
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.markdown :is(th, td) {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown th {
+  font-weight: 600;
 }
 
 .markdown li + li {

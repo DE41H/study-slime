@@ -3,12 +3,26 @@ import { GraphPage } from "./GraphPage";
 import { NotePage } from "./NotePage";
 import { ResourcePage } from "./ResourcePage";
 import { SettingsPage } from "./SettingsPage";
+import { StartPage } from "./StartPage";
+import { isPageMissing } from "./study";
 import { SubjectPage } from "./SubjectPage";
 import { SubjectsPage } from "./SubjectsPage";
 import { useStudy } from "./useStudy";
 
 export function PageView() {
-  const { page } = useStudy().state;
+  const { state } = useStudy();
+  const { page } = state;
+
+  if (!state.isLoaded) {
+    return <StartPage />;
+  }
+  if (isPageMissing(state)) {
+    return (
+      <main className="page">
+        <p className="empty">This is no longer here.</p>
+      </main>
+    );
+  }
 
   switch (page.name) {
     case "newSession":

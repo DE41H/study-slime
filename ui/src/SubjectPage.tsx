@@ -6,14 +6,14 @@ import { type Subject, itemById } from "./library";
 import { PageLink } from "./PageLink";
 import { useStudy } from "./useStudy";
 
-function Resources({ subjectId }: { subjectId: string }) {
-  const { state, dispatch } = useStudy();
+function Resources({ subjectId }: { subjectId: number }) {
+  const { state, actions } = useStudy();
   const add = useCallback(
     ({ target }: ChangeEvent<HTMLInputElement>) => {
-      dispatch({ type: "addResources", subjectId, files: [...(target.files ?? [])] });
+      void actions.addResources(subjectId, [...(target.files ?? [])]);
       target.value = "";
     },
-    [dispatch, subjectId],
+    [actions, subjectId],
   );
   const addControl = useMemo(
     () => (
@@ -37,13 +37,11 @@ function Resources({ subjectId }: { subjectId: string }) {
   );
 }
 
-function Notes({ subjectId }: { subjectId: string }) {
-  const { state, dispatch } = useStudy();
+function Notes({ subjectId }: { subjectId: number }) {
+  const { state, actions } = useStudy();
   const add = useCallback(
-    (name: string) => {
-      dispatch({ type: "addNote", subjectId, name });
-    },
-    [dispatch, subjectId],
+    async (name: string) => actions.addNote(subjectId, name),
+    [actions, subjectId],
   );
   const addControl = useMemo(() => <AddNamed label="Add note" onAdd={add} />, [add]);
 
@@ -59,7 +57,7 @@ function Notes({ subjectId }: { subjectId: string }) {
   );
 }
 
-function Sessions({ subjectId }: { subjectId: string }) {
+function Sessions({ subjectId }: { subjectId: number }) {
   const { state } = useStudy();
   const addControl = useMemo(
     () => (

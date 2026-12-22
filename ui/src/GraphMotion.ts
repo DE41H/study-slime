@@ -20,8 +20,8 @@ function closeIn(speed: number, frames: number): number {
 export class GraphMotion {
   readonly #svg: SVGSVGElement;
   readonly #links: Link[];
-  readonly #bodies: Map<string, Body>;
-  readonly #rest: Map<string, Point>;
+  readonly #bodies: Map<number, Body>;
+  readonly #rest: Map<number, Point>;
   readonly #listeners = new AbortController();
   readonly #isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   readonly #resizes: ResizeObserver;
@@ -39,7 +39,7 @@ export class GraphMotion {
 
   constructor(
     svg: SVGSVGElement,
-    nodes: { id: string; group: string }[],
+    nodes: { id: number; group: number }[],
     links: Link[],
   ) {
     this.#svg = svg;
@@ -129,7 +129,7 @@ export class GraphMotion {
     }
     const node = event.target.closest(".node");
     this.#travelled = 0;
-    this.#held = this.#bodies.get(node?.id ?? "");
+    this.#held = this.#bodies.get(Number(node?.id));
     this.#isPanning = !this.#held;
     (node ?? this.#svg).setPointerCapture(event.pointerId);
   }
@@ -272,7 +272,7 @@ export class GraphMotion {
       .querySelector("[data-view]")
       ?.setAttribute("transform", `translate(${x} ${y}) scale(${zoom})`);
     for (const node of this.#svg.querySelectorAll(".node")) {
-      const body = this.#bodies.get(node.id);
+      const body = this.#bodies.get(Number(node.id));
       node.setAttribute("transform", `translate(${body?.x ?? 0} ${body?.y ?? 0})`);
     }
     const lines = this.#svg.querySelectorAll("line");

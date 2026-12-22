@@ -3,10 +3,10 @@ import type { Note } from "./library";
 import { useStudy } from "./useStudy";
 
 export function MarkKnown({ note }: { note: Note }) {
-  const { dispatch } = useStudy();
+  const { actions } = useStudy();
   const markKnown = useCallback(() => {
-    dispatch({ type: "markKnown", noteId: note.id });
-  }, [dispatch, note.id]);
+    void actions.markKnown(note.id);
+  }, [actions, note.id]);
 
   return note.mastery === "known" ? (
     <small>Known</small>
