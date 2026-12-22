@@ -239,7 +239,7 @@ fn about_notes() -> Vec<Tool> {
     vec![
         tool(
             "make_notes",
-            "Have StudySlime make the notes of these resources in the background, or carry on where it stopped: it reads every page, saves its text, and adds linked notes for the concepts and an overview note. Each resource is done once. The student sees the notes appear after your reply. The best way to build a knowledge graph from whole resources.",
+            "Have StudySlime make the notes of these resources in the background, or carry on where it stopped, unless the student paused it: it reads every page, saves its text, and adds linked notes for the concepts and an overview note. Each resource is done once. The student sees the notes appear after your reply. The best way to build a knowledge graph from whole resources.",
             &json!({ "resource_ids": list(&number("Resource id"), "The resources to make notes from.") }),
             &["resource_ids"],
         ),

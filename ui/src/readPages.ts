@@ -9,6 +9,13 @@ function tidyLines(text: string): string {
     .trim();
 }
 
+function splitText(text: string): string[] {
+  const pages = text
+    .replaceAll(/[A-Za-z0-9+/=]{1000,}/gu, "[embedded data]")
+    .match(/.{1500,3000}(?=\n)|.{1,3000}(?=\s|$)|.{1,3000}/gsu);
+  return (pages ?? []).map((page) => page.trim()).filter((page) => page !== "");
+}
+
 async function readPdf(content: ArrayBuffer): Promise<string[]> {
   const { pdf, close } = await openPdf(content);
   try {
@@ -50,9 +57,9 @@ export async function readPages(content: ArrayBuffer, mediaType: string): Promis
     case "pdf":
       return readPdf(content);
     case "html":
-      return [readHtml(textOf(content, mediaType))];
+      return splitText(readHtml(textOf(content, mediaType)));
     case "text":
-      return [textOf(content, mediaType)];
+      return splitText(textOf(content, mediaType));
     case "image":
       return [""];
     case "other":

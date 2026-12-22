@@ -1,4 +1,4 @@
-import { type SubmitEvent, useCallback } from "react";
+import { type ChangeEvent, type SubmitEvent, useCallback } from "react";
 import type { FolderScan } from "./library";
 import { useStudy } from "./useStudy";
 
@@ -33,7 +33,49 @@ function NothingFound({ scan: { filesSeen, unreadable } }: { scan: FolderScan })
   );
 }
 
-function ReviewForm({ scan: { subjects, unreadable } }: { scan: FolderScan }) {
+interface ReviewProps {
+  scan: FolderScan;
+  unticked: string[];
+}
+
+function FoundFiles({ scan, unticked }: ReviewProps) {
+  const { dispatch } = useStudy();
+  const tick = useCallback(
+    ({ target: { checked, value } }: ChangeEvent<HTMLInputElement>) => {
+      const others = unticked.filter((path) => path !== value);
+      dispatch({
+        type: "import",
+        folderImport: {
+          step: "review",
+          scan,
+          unticked: checked ? others : [...others, value],
+        },
+      });
+    },
+    [dispatch, scan, unticked],
+  );
+
+  return scan.subjects.map(({ name, files }) => (
+    <fieldset key={name}>
+      <legend>{name}</legend>
+      {files.map(({ path, shownPath }) => (
+        <label key={path}>
+          <input
+            type="checkbox"
+            name={name}
+            value={path}
+            checked={!unticked.includes(path)}
+            onChange={tick}
+          />
+          {shownPath}
+        </label>
+      ))}
+    </fieldset>
+  ));
+}
+
+function ReviewForm({ scan, unticked }: ReviewProps) {
+  const { subjects, unreadable } = scan;
   const { actions } = useStudy();
   const startOver = useStartOver();
   const add = useCallback(
@@ -58,17 +100,7 @@ function ReviewForm({ scan: { subjects, unreadable } }: { scan: FolderScan }) {
         Your agents make notes from every file you add, which counts towards your AI plan.
         You can pause this on a file’s page.
       </p>
-      {subjects.map(({ name, files }) => (
-        <fieldset key={name}>
-          <legend>{name}</legend>
-          {files.map(({ path, shownPath }) => (
-            <label key={path}>
-              <input type="checkbox" name={name} value={path} defaultChecked />
-              {shownPath}
-            </label>
-          ))}
-        </fieldset>
-      ))}
+      <FoundFiles scan={scan} unticked={unticked} />
       <div className="actions">
         <button type="button" onClick={startOver}>
           Cancel
@@ -118,7 +150,7 @@ function ImportStep() {
       return folderImport.scan.subjects.length === 0 ? (
         <NothingFound scan={folderImport.scan} />
       ) : (
-        <ReviewForm scan={folderImport.scan} />
+        <ReviewForm scan={folderImport.scan} unticked={folderImport.unticked} />
       );
     case "adding":
       return <output className="empty">Adding files…</output>;

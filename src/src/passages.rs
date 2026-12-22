@@ -152,11 +152,15 @@ pub fn index(
     pages: &[String],
 ) -> Result<(), Problem> {
     connection.immediate_transaction(|connection| {
-        library::resource(connection, resource_id)?;
+        let resource = library::resource(connection, resource_id)?;
         sql_query("DELETE FROM passages WHERE resource_id = ?")
             .bind::<Integer, _>(resource_id)
             .execute(connection)?;
-        let texts = without_watermarks(pages);
+        let texts = if resource.media_type.starts_with("application/pdf") {
+            without_watermarks(pages)
+        } else {
+            pages.iter().map(String::as_str).collect()
+        };
         for (page, text) in (1_i32..).zip(&texts) {
             insert(connection, resource_id, page, text)?;
         }
@@ -176,7 +180,7 @@ pub fn index(
             "read"
         };
         set_reading(connection, resource_id, reading)?;
-        if !library::agent_ids(connection)?.is_empty() {
+        if resource.reading == "waiting" && !library::agent_ids(connection)?.is_empty() {
             preparing::start_if_new(connection, resource_id)?;
         }
         Ok(())

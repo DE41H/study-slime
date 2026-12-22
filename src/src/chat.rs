@@ -225,6 +225,17 @@ fn earlier_turns(
     Ok(turns)
 }
 
+pub fn record_change(
+    connection: &mut SqliteConnection,
+    exchange_id: i32,
+    change: &str,
+) -> QueryResult<()> {
+    diesel::update(exchanges::table.find(exchange_id))
+        .set(exchanges::changes.eq(exchanges::changes.concat(change)))
+        .execute(connection)?;
+    Ok(())
+}
+
 fn last_answer_saved_work(
     connection: &mut SqliteConnection,
     session_id: i32,

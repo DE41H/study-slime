@@ -32,7 +32,10 @@ function markChildren(node: MarkdownNode) {
 }
 
 export function withoutStudyMarks(text: string): string {
-  return text.replaceAll(/\[\[(.+?)\]\]|\{\{(.+?)\}\}/gsu, "$1$2");
+  return text.replaceAll(
+    /(```.*?(?:```|$)|`[^`\n]*`)|\[\[(.+?)\]\]|\{\{(.+?)\}\}/gsu,
+    "$1$2$3",
+  );
 }
 
 export function studyMarks() {

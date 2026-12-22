@@ -1,0 +1,1 @@
+ALTER TABLE preparations ADD COLUMN changes TEXT NOT NULL DEFAULT '';

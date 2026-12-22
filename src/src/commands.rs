@@ -208,11 +208,12 @@ pub async fn pause_notes(
 pub async fn prepare_next(
     app: AppHandle,
     database: State<'_, DatabasePath>,
-) -> Result<(), Problem> {
+) -> Result<Option<u64>, Problem> {
     let path = database.0.clone();
-    spawn_blocking(move || preparing::prepare_next(path, &app.state::<Router>()))
+    let rest = spawn_blocking(move || preparing::prepare_next(path, &app.state::<Router>()))
         .await
-        .map_err(|error| stopped(&error))?
+        .map_err(|error| stopped(&error))??;
+    Ok(rest.map(|rest| rest.as_secs().saturating_add(1)))
 }
 
 #[tauri::command]

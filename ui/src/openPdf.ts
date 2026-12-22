@@ -1,3 +1,5 @@
+import { PdfFiles } from "./pdfFiles";
+
 export async function openPdf(content: ArrayBuffer) {
   const [pdfjs, { default: workerSrc }] = await Promise.all([
     import("pdfjs-dist/legacy/build/pdf.mjs"),
@@ -7,7 +9,11 @@ export async function openPdf(content: ArrayBuffer) {
   const worker = new pdfjs.PDFWorker();
   await worker.promise;
   try {
-    const pdf = await pdfjs.getDocument({ data: content, worker }).promise;
+    const pdf = await pdfjs.getDocument({
+      data: content,
+      worker,
+      BinaryDataFactory: PdfFiles,
+    }).promise;
     return {
       pdf,
       close: () => {

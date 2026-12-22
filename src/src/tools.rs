@@ -42,7 +42,7 @@ impl From<String> for Output {
 #[derive(Clone, Copy)]
 pub enum Job {
     Chat(i32),
-    Preparing(i32),
+    Preparing { resource_id: i32, last_page: i32 },
     Sorting,
 }
 
@@ -62,7 +62,7 @@ impl Toolbox {
     pub fn tools(&self, reads_pictures: bool) -> Vec<Tool> {
         match self.job {
             Job::Chat(_) => described::all(),
-            Job::Preparing(_) => described::for_preparing(),
+            Job::Preparing { .. } => described::for_preparing(),
             Job::Sorting => Vec::new(),
         }
         .into_iter()
@@ -71,13 +71,36 @@ impl Toolbox {
     }
 
     pub fn saved_changes(&self) -> Result<String, Problem> {
-        let Job::Chat(exchange_id) = self.job else {
-            return Ok(String::new());
+        let connection = &mut database::open(&self.database)?;
+        Ok(match self.job {
+            Job::Chat(exchange_id) => exchanges::table
+                .find(exchange_id)
+                .select(exchanges::changes)
+                .first(connection)?,
+            Job::Preparing { resource_id, .. } => {
+                preparing::saved_changes(connection, resource_id)?
+            }
+            Job::Sorting => String::new(),
+        })
+    }
+
+    pub fn is_finished(&self) -> Result<bool, Problem> {
+        let Job::Preparing {
+            resource_id,
+            last_page,
+        } = self.job
+        else {
+            return Ok(true);
         };
-        Ok(exchanges::table
-            .find(exchange_id)
-            .select(exchanges::changes)
-            .first(&mut database::open(&self.database)?)?)
+        Ok(preparing::is_done(
+            &mut database::open(&self.database)?,
+            resource_id,
+            last_page,
+        )?)
+    }
+
+    pub fn check_running(&self) -> Result<(), Problem> {
+        self.ensure_running(&mut database::open(&self.database)?)
     }
 
     pub fn call(&self, name: &str, arguments: &Value) -> Result<Output, String> {
@@ -96,7 +119,7 @@ impl Toolbox {
                 .and_then(|id| i32::try_from(id).ok())
         };
         self.ensure_running(connection)?;
-        if let Job::Preparing(resource_id) = self.job {
+        if let Job::Preparing { resource_id, .. } = self.job {
             let resource = library::resource(connection, resource_id)?;
             if about("resource_id").is_some_and(|id| id != resource_id)
                 || about("subject_id").is_some_and(|id| id != resource.subject_id)
@@ -129,12 +152,17 @@ impl Toolbox {
             let result = match self.job {
                 Job::Chat(exchange_id) => {
                     let result = write(connection, exchange_id, name, arguments)?;
-                    record_change(connection, exchange_id, name, arguments, &result)?;
+                    chat::record_change(
+                        connection,
+                        exchange_id,
+                        &change(name, arguments, &result),
+                    )?;
                     result
                 }
-                Job::Preparing(resource_id) => {
-                    write_prepared(connection, resource_id, name, arguments)?
-                }
+                Job::Preparing {
+                    resource_id,
+                    last_page,
+                } => write_prepared(connection, resource_id, last_page, name, arguments)?,
                 Job::Sorting => return Err("There are no tools for this message.".into()),
             };
             Ok(result.into())
@@ -144,7 +172,7 @@ impl Toolbox {
     fn ensure_running(&self, connection: &mut SqliteConnection) -> Result<(), Problem> {
         match self.job {
             Job::Chat(exchange_id) => chat::ensure_waiting(connection, exchange_id),
-            Job::Preparing(resource_id) => preparing::ensure_wanted(connection, resource_id),
+            Job::Preparing { resource_id, .. } => preparing::ensure_wanted(connection, resource_id),
             Job::Sorting => Ok(()),
         }
     }
@@ -153,17 +181,30 @@ impl Toolbox {
 fn write_prepared(
     connection: &mut SqliteConnection,
     resource_id: i32,
+    last_page: i32,
     name: &str,
     arguments: &Value,
 ) -> Result<String, Problem> {
-    let job = Job::Preparing(resource_id);
-    match name {
+    let job = Job::Preparing {
+        resource_id,
+        last_page,
+    };
+    let result = match name {
         "save_page_text" => writing::save_page_text(connection, &parse(name, arguments)?),
         "add_notes" => writing::add_notes(connection, job, &parse(name, arguments)?),
         "edit_note" => writing::edit_note(connection, job, &parse(name, arguments)?),
-        "finish_pages" => writing::finish_pages(connection, resource_id, &parse(name, arguments)?),
+        "finish_pages" => {
+            return writing::finish_pages(
+                connection,
+                resource_id,
+                last_page,
+                &parse(name, arguments)?,
+            );
+        }
         _ => Err(format!("There is no tool called {name}.").into()),
-    }
+    }?;
+    preparing::record_change(connection, resource_id, &change(name, arguments, &result))?;
+    Ok(result)
 }
 
 fn read(
@@ -210,23 +251,11 @@ fn write(
     }
 }
 
-fn record_change(
-    connection: &mut SqliteConnection,
-    exchange_id: i32,
-    name: &str,
-    arguments: &Value,
-    result: &str,
-) -> Result<(), Problem> {
+fn change(name: &str, arguments: &Value, result: &str) -> String {
     let arguments: String = arguments
         .to_string()
         .chars()
         .take(RECORDED_CHARACTERS)
         .collect();
-    diesel::update(exchanges::table.find(exchange_id))
-        .set(
-            exchanges::changes
-                .eq(exchanges::changes.concat(format!("- {name} {arguments}: {result}\n"))),
-        )
-        .execute(connection)?;
-    Ok(())
+    format!("- {name} {arguments}: {result}\n")
 }
