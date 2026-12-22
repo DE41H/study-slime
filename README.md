@@ -13,13 +13,17 @@ AI tools remember your files, but *not which concepts you understand*.
 
 **Add** a subject and its resources, such as a course handout, slides or a textbook chapter as a PDF.
 
+**Get notes** from everything you add. Agents turn each resource into linked notes, once, and use them to find their way around it. You can pause this at any time.
+
 **Import** a whole folder with *Auto import*. An agent sorts the study material in it into subjects, and you choose what to keep.
+
+**Use handwritten notes** and scans too. Agents look at the pages, and save what they say so it can be searched.
 
 **Learn** by chatting. Agents teach from your resources, in order, and explain *prerequisites first*.
 
 **Prove it** with a few hard questions, or mark a note as known yourself.
 
-**Ask** *"What’s this?"* by clicking any underlined term.
+**Ask** the agent to *"Explain this"* by clicking any highlighted term, and copy any reply.
 
 **Review** with the Markdown notes your agents write, and a graph of what you know.
 
@@ -31,7 +35,7 @@ Add at least one AI provider in **Settings**:
 - **Ollama**, with a model that supports tools.
 - **Claude, OpenAI, Google Gemini, Mistral, DeepSeek, xAI Grok, Groq or OpenRouter**, with your own API key. Your provider charges for its use. Keys are kept in your system keychain.
 
-Add several and StudySlime picks the best one for each message. Your messages, and the parts of your resources and notes an agent reads, are sent to the provider that answers. Auto import sends the names of the files and folders inside the folder you choose, and of your subjects.
+Add several and StudySlime picks the best one for each message. Your messages, and the parts of your resources and notes an agent reads, including pictures of pages, are sent to the provider that answers. When you add a resource, all of its pages are sent to a provider to make the notes. Auto import sends the names of the files and folders inside the folder you choose, and of your subjects.
 
 ## Who it is for
 
@@ -77,6 +81,8 @@ To change the tables, install the Diesel command with `cargo install diesel_cli 
 ## Learn more
 
 **[Product plan](docs/PRD.md)** covers the scope, milestones and open questions.
+
+**[Agent tools](docs/TOOLS.md)** covers what agents can do in your library.
 
 **[Decisions](docs/DECISIONS.md)** covers how the app works now, and why.
 

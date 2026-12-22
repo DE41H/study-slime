@@ -13,11 +13,12 @@ use crate::{
     providers::{Fit, Reply, Request, Router, Turn},
     schema::{exchanges, sessions},
     teaching,
-    tools::Toolbox,
+    tools::{Job, Toolbox},
 };
 
 const EARLIER_TURNS: i64 = 30;
 const QUICK_QUESTION_CHARACTERS: usize = 80;
+const TERM_QUESTION: &str = "Explain this: ";
 
 #[derive(Default)]
 pub struct Answering(Mutex<HashSet<i32>>);
@@ -224,6 +225,21 @@ fn earlier_turns(
     Ok(turns)
 }
 
+fn last_answer_saved_work(
+    connection: &mut SqliteConnection,
+    session_id: i32,
+    exchange_id: i32,
+) -> QueryResult<bool> {
+    Ok(exchanges::table
+        .filter(exchanges::session_id.eq(session_id))
+        .filter(exchanges::id.lt(exchange_id))
+        .order(exchanges::id.desc())
+        .select(exchanges::changes.ne(""))
+        .first(connection)
+        .optional()?
+        .unwrap_or_default())
+}
+
 fn reply(
     connection: &mut SqliteConnection,
     router: &Router,
@@ -233,17 +249,16 @@ fn reply(
 ) -> Result<Reply, Problem> {
     let agent_ids = library::agent_ids(connection)?;
     let earlier = earlier_turns(connection, message.session_id, exchange_id)?;
-    let is_follow_up =
-        !earlier.is_empty() && message.question.chars().count() < QUICK_QUESTION_CHARACTERS;
+    let is_quick = !earlier.is_empty()
+        && message.question.chars().count() < QUICK_QUESTION_CHARACTERS
+        && (message.question.starts_with(TERM_QUESTION)
+            || !last_answer_saved_work(connection, message.session_id, exchange_id)?);
     let request = Request {
         instructions: teaching::instructions(connection, message.session_id)?,
         earlier,
         question: message.question,
-        fit: if is_follow_up {
-            Fit::Quick
-        } else {
-            Fit::Teaching
-        },
+        fit: if is_quick { Fit::Quick } else { Fit::Teaching },
+        needs_pictures: false,
     };
     Ok(router.reply(&agent_ids, &request, toolbox)?)
 }
@@ -259,7 +274,7 @@ pub fn answer(
     let message = waiting(connection, exchange_id)?;
     let toolbox = Toolbox {
         database,
-        exchange_id: Some(exchange_id),
+        job: Job::Chat(exchange_id),
     };
     let saved = match reply(connection, router, &toolbox, exchange_id, message) {
         Ok(reply) => save_reply(connection, exchange_id, &reply),

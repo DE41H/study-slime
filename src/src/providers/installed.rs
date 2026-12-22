@@ -14,9 +14,9 @@ use std::{
 use serde_json::{Value, json};
 
 use super::{EARLIER_CHARACTERS, Failure, Fit, OUT_OF_CREDIT_REST, Request};
-use crate::tools::Toolbox;
+use crate::tools::{Job, Toolbox};
 
-const ANSWER_TIMEOUT: Duration = Duration::from_mins(5);
+const ANSWER_TIMEOUT: Duration = Duration::from_mins(20);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const OUTPUT_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_PAUSE: Duration = Duration::from_millis(50);
@@ -78,10 +78,10 @@ pub fn ask_claude_code(request: &Request, toolbox: &Toolbox) -> Result<String, F
         Fit::Teaching => ("opus", "medium"),
         Fit::Quick => ("haiku", "low"),
     };
-    let web_tools = if toolbox.exchange_id.is_some() {
-        "WebSearch"
-    } else {
-        ""
+    let (web_tools, allowed_tools) = match toolbox.job {
+        Job::Chat(_) => ("WebSearch", "WebSearch,mcp__studyslime"),
+        Job::Preparing(_) => ("", "mcp__studyslime"),
+        Job::Sorting => ("", ""),
     };
     let transcript = request.transcript(toolbox, EARLIER_CHARACTERS)?;
     let mut command = CLAUDE_CODE.command()?;
@@ -96,8 +96,8 @@ pub fn ask_claude_code(request: &Request, toolbox: &Toolbox) -> Result<String, F
         .arg("--system-prompt-file")
         .arg(&workspace.instructions_file)
         .args(["--tools", web_tools]);
-    if toolbox.exchange_id.is_some() {
-        command.args(["--allowedTools", "WebSearch,mcp__studyslime"]);
+    if !allowed_tools.is_empty() {
+        command.args(["--allowedTools", allowed_tools]);
     }
     let finished = run(command, &transcript, ANSWER_TIMEOUT)?;
     let Ok(reply) = serde_json::from_str::<Value>(&finished.output) else {
@@ -128,7 +128,7 @@ pub fn ask_codex(request: &Request, toolbox: &Toolbox) -> Result<String, Failure
         Fit::Quick => "low",
     };
     let transcript = request.transcript(toolbox, EARLIER_CHARACTERS)?;
-    let web_search = if toolbox.exchange_id.is_some() {
+    let web_search = if matches!(toolbox.job, Job::Chat(_)) {
         "live"
     } else {
         "disabled"
@@ -307,23 +307,27 @@ struct Workspace {
 
 struct Server {
     app: PathBuf,
-    arguments: [String; 3],
+    arguments: [String; 4],
 }
 
 impl Workspace {
     fn create(request: &Request, toolbox: &Toolbox) -> Result<Self, Failure> {
-        let name = toolbox
-            .exchange_id
-            .map_or_else(|| "import".to_owned(), |id| id.to_string());
+        let job = match toolbox.job {
+            Job::Chat(id) => Some(("chat", id)),
+            Job::Preparing(id) => Some(("notes", id)),
+            Job::Sorting => None,
+        };
+        let name = job.map_or_else(|| "import".to_owned(), |(kind, id)| format!("{kind}-{id}"));
         let folder = toolbox
             .database
             .with_file_name(format!("{WORKSPACE_PREFIX}{name}"));
-        let server = match toolbox.exchange_id {
-            Some(id) => Some(Server {
+        let server = match job {
+            Some((kind, id)) => Some(Server {
                 app: env::current_exe().map_err(|_| no_workspace())?,
                 arguments: [
                     "serve-tools".to_owned(),
                     toolbox.database.to_string_lossy().into_owned(),
+                    kind.to_owned(),
                     id.to_string(),
                 ],
             }),
@@ -454,10 +458,9 @@ fn run(mut command: Command, input: &str, timeout: Duration) -> Result<Finished,
             stop(child.id())
                 .and_then(|()| child.wait())
                 .map_err(|_| broken())?;
-            return Err(Failure::Permanent(format!(
-                "took longer than {} seconds, so it was stopped.",
-                timeout.as_secs()
-            )));
+            return Err(Failure::Permanent(
+                "took too long, so it was stopped.".to_owned(),
+            ));
         }
         thread::sleep(POLL_PAUSE);
     };

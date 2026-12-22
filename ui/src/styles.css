@@ -46,7 +46,8 @@
 }
 
 ::selection {
-  background: var(--focus-line);
+  background: var(--ink);
+  color: var(--black);
 }
 
 html,
@@ -397,6 +398,24 @@ textarea:focus-visible {
   padding: var(--space-5) var(--space-4) var(--space-4);
 }
 
+.resource-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.resource-notes p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.resource-notes ul {
+  max-height: 30vh;
+  overflow: hidden auto;
+}
+
 .resource iframe {
   flex: 1;
   min-height: 0;
@@ -510,6 +529,11 @@ textarea:focus-visible {
   display: inline;
   margin: 0;
   color: var(--ink);
+}
+
+.copy {
+  margin-left: calc(-1 * var(--space-2));
+  font-size: inherit;
 }
 
 .reply {
@@ -752,19 +776,27 @@ dialog [role="alert"]:empty {
 .term {
   position: relative;
   display: inline;
-  padding: 0;
+  padding: 0.05em 0.25em;
+  background: var(--selected);
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
-  text-decoration: underline dotted var(--control-line);
+  text-decoration: underline dotted var(--muted);
   text-underline-offset: 0.2em;
+  user-select: text;
 }
 
-.term:hover {
-  background: transparent;
+.term:disabled {
+  background: var(--selected);
+  color: inherit;
 }
 
-.term small {
+.term:enabled:hover {
+  background: var(--focus-line);
+}
+
+.term::before {
+  content: "Explain this";
   position: absolute;
   bottom: 100%;
   left: 50%;
@@ -780,7 +812,7 @@ dialog [role="alert"]:empty {
   translate: -50%;
 }
 
-.term:enabled:is(:hover, :focus-visible) small {
+.term:enabled:is(:hover, :focus-visible)::before {
   display: block;
 }
 

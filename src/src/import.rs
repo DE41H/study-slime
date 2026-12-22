@@ -12,7 +12,7 @@ use crate::{
     library::{self, LARGEST_RESOURCE, NewResource},
     media_type,
     providers::{Fit, Request, Router},
-    tools::Toolbox,
+    tools::{Job, Toolbox},
 };
 
 const INSTRUCTIONS: &str = include_str!("import.md");
@@ -84,7 +84,7 @@ pub fn scan(database: PathBuf, router: &Router, folder: &Path) -> Result<Scan, P
         .collect::<Vec<_>>();
     let toolbox = Toolbox {
         database,
-        exchange_id: None,
+        job: Job::Sorting,
     };
     let mut subjects = Vec::<FoundSubject>::new();
     for batch in files.chunks(FILES_PER_REQUEST) {
@@ -93,6 +93,7 @@ pub fn scan(database: PathBuf, router: &Router, folder: &Path) -> Result<Scan, P
             earlier: Vec::new(),
             question: list_files(&names, batch),
             fit: Fit::Quick,
+            needs_pictures: false,
         };
         let ask = || router.reply(&agent_ids, &request, &toolbox);
         let sorted = match read_answer(&ask()?.answer, batch) {

@@ -13,8 +13,8 @@ These replace the one-handout, lesson-by-lesson interface described in the [PRD]
 - **Settings** is where AI providers are added, by API key for online ones. Claude Code, Codex and Ollama run on the student's computer and need no key.
 - **Subjects** lists every subject. The + button asks for a name, which is all a subject needs.
 - **A subject** has three folders that open and close, each with a + button:
-  - **Resources** are files the student adds, or that an agent finds. Clicking one opens it.
-  - **Notes** are Markdown files, usually written by the agents.
+  - **Resources** are files the student adds and removes, or that an agent finds. Clicking one opens it. Adding one makes notes from it.
+  - **Notes** are Markdown, usually written by the agents. Notes made from a resource are listed here too, and link to it.
   - **Sessions** are past chats with an agent about the subject.
 - **Knowledge graph** covers every subject and behaves like Obsidian's: linked notes pull on each other, notes from the same subject clump together, and it can be dragged, panned and zoomed. It slowly opens out from the centre, then rests. Movement is smooth and never bounces.
 - There are no chapters. An earlier version the same day had them.
@@ -60,7 +60,8 @@ Decided on 2026-12-22, when the sample data was replaced.
 
 - Everything is kept in the SQLite database, including the contents of added files. Removing a resource deletes its contents too.
 - The first tables, for handouts, concepts and lessons, were never used, so a migration replaced them with subjects, notes, resources, passages, sessions, exchanges and agents.
-- The interface reads the text of each added file and saves it as searchable passages. PDFs, web pages and plain text can be read. Other files, and scanned PDFs without text, can be opened but not searched by agents.
+- The interface reads the text of each added file and saves it as searchable passages. PDFs, web pages and plain text can be read. Handwritten notes, scans and photos have no text at first, so agents look at them as pictures. Other files can be opened but not read by agents.
+- A page whose every line also appears on most other pages, such as a scanner app's watermark, counts as having no text.
 - If a file can't be opened for reading, the error is shown and the file is tried again when the app next starts.
 - Text files and web pages are read in the encoding they declare, or UTF-8.
 - If a student and an agent change the same note at once, both changes are kept. Where they changed the same part, the student's version comes first, followed by the agent's.
@@ -80,7 +81,7 @@ Decided on 2026-12-22, when the sample data was replaced.
 **Routing**
 
 - Claude Code, Codex and Ollama are tried before any provider with an API key, to keep costs down. Within each group, the best fit goes first.
-- A short follow-up in a chat gets the provider's fast model. Everything else gets its teaching model.
+- A short follow-up in a chat gets the provider's fast model, unless the last answer saved something, since the follow-up may be telling it to carry on. "Explain this" always counts as short. Everything else gets the teaching model.
 - A temporary error is retried twice, briefly, before moving to the next provider.
 - Every change an agent saves is recorded with its message. A retry, or the next provider, is told what is already saved so it doesn't repeat it.
 - Most providers don't report their remaining usage, so it is learned from their errors. A rate-limited provider rests for as long as it asks, or one minute. One that is out of credit rests for an hour. Rests are forgotten when the app closes.
@@ -90,10 +91,33 @@ Decided on 2026-12-22, when the sample data was replaced.
 **Teaching**
 
 - Quizzes and lesson order from the PRD are part of the agents' instructions, not separate screens. Agents teach prerequisites first, set a few hard questions, and mark a note as known once the student answers well. Students can still mark one themselves.
-- Agents wrap technical terms as `{{term}}`. The app underlines them, and clicking one asks "What’s this?" in the chat. This replaces the PRD's "I don't know this term" button.
-- Agents can add notes, and change part of one, but can't delete them.
+- Agents wrap technical terms as `{{term}}`. The app highlights them, shows "Explain this" above one when it is pointed at, and clicking it asks for that in the chat. This replaces the PRD's "I don't know this term" button.
+- Agents can add, change, link, rename and move notes, but can't delete them. All their tools are listed in [Agent tools](TOOLS.md).
 - Agents find resources by suggesting a web address. The suggestion shows its full address under the reply, and nothing is downloaded until the student clicks **Download and add**. This stops a malicious file from making an agent send the student's notes out inside an address. Only public `https` addresses are allowed, up to 50 MB.
 - The agent files a general chat into an existing subject. To move a chat, drag it in the chat list onto a subject or **General**. Its notes stay where they are, and agents never move a chat the student has placed. There is no way to move one with the keyboard yet.
+
+**Handwritten and scanned pages**
+
+- Models that can see pictures read handwriting far better than text recognition that runs on the student's computer, so the app draws the pages and the agent reads them. This needs no new package.
+- The app draws a page only when an agent asks for it, using the same PDF reader as the rest of the interface. The tool writes its request to the `pictures` table, and the interface draws it there. Pictures are deleted when the app next starts.
+- Twelve pages fit on one sheet that is still readable, for about the cost of two full pages. Agents start with sheets and only open the pages they can't make out.
+- Agents save the text of the pages they read. It is searched on the student's computer after that, so no page has to be sent as a picture twice.
+- Ollama, DeepSeek and Groq get no pictures, because their models can't see them, or the context is too small.
+
+**Notes made from resources**
+
+- Adding a resource makes notes from it, once. Agents then learn what it says from the notes instead of reading its pages again, which is cheaper and faster, and the student gets notes to revise from.
+- Each resource gets one overview note, which says what every few pages cover, and a note for each concept it teaches. They are ordinary notes: they are listed under **Notes**, appear in the graph, and can be edited.
+- The text is Markdown in the `notes` table. Separate `.md` files were rejected, because agents only reach the library through tools, and a second copy could go out of date.
+- The provider's fast model does this. On twelve pages of real handwriting it copied nearly everything correctly, in about two minutes, for a few cents of usage.
+- `note_resources` links notes to the resources they came from. A concept taught by two resources has one note, linked to both. The note and the resource each show the link.
+- An agent works through 12 pages at a time if any are pictures, or up to 24 if they all have text. It saves the text of pictures too, so they can be searched. `preparations` keeps how far each resource is, so the work carries on after the app is closed.
+- The resource's page shows the progress, with **Pause** and **Make notes**. If the agent fails, such as when a plan's usage runs out, the work stops there with the reason until **Make notes** is clicked.
+- Without an AI provider, nothing is made. Once there is one, the notes are made when the student asks about the resource in a chat, or clicks **Make notes**. The same goes for resources that were added before this existed. They aren't all started at once, because that could use up a plan.
+- Making notes only adds to the end of an existing note, so it can't change what the student wrote.
+- Removing a resource keeps its notes, because the student may have edited or learned from them.
+- Pictures of pages need a provider that can see them. If there is none, the resource's page says so.
+- Making notes uses the student's AI plan, so the auto import list says so before anything is added.
 
 **Auto import**
 
@@ -119,4 +143,4 @@ Decided on 2026-12-22, when the sample data was replaced.
 
 - **PRD scope:** the PRD still lists several courses in one graph, a notes store and local agents as out of scope. This file is the one to follow.
 - **Formulas:** whether to add a package that displays LaTeX.
-- **Measuring success:** "What’s this?" clicks are saved as ordinary messages, but nothing counts them yet.
+- **Measuring success:** "Explain this" clicks are saved as ordinary messages, but nothing counts them yet.

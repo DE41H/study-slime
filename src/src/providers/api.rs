@@ -9,9 +9,12 @@ use ureq::{
 use super::{
     EARLIER_CHARACTERS, Failure, Fit, OUT_OF_CREDIT_REST, RATE_LIMIT_REST, Request, retrying,
 };
-use crate::tools::{Tool, Toolbox};
+use crate::{
+    pictures::PICTURE_TYPE,
+    tools::{Output, Tool, Toolbox},
+};
 
-const MAX_ROUNDS: u8 = 12;
+const MAX_ROUNDS: u8 = 60;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_mins(5);
 const OLLAMA_URL: &str = "http://localhost:11434";
@@ -24,6 +27,7 @@ pub struct Service {
     check_path: &'static str,
     teaching_model: &'static str,
     quick_model: &'static str,
+    pub reads_pictures: bool,
 }
 
 pub const ANTHROPIC: Service = Service {
@@ -32,6 +36,7 @@ pub const ANTHROPIC: Service = Service {
     check_path: "/models",
     teaching_model: "claude-opus-5-6",
     quick_model: "claude-haiku-5-5",
+    reads_pictures: true,
 };
 
 pub const OPENAI: Service = Service {
@@ -40,6 +45,7 @@ pub const OPENAI: Service = Service {
     check_path: "/models",
     teaching_model: "gpt-6.2-sol",
     quick_model: "gpt-6-luna",
+    reads_pictures: true,
 };
 
 pub const GEMINI: Service = Service {
@@ -48,6 +54,7 @@ pub const GEMINI: Service = Service {
     check_path: "/models",
     teaching_model: "gemini-helium",
     quick_model: "gemini-3.5-flash-lite",
+    reads_pictures: true,
 };
 
 pub const MISTRAL: Service = Service {
@@ -56,6 +63,7 @@ pub const MISTRAL: Service = Service {
     check_path: "/models",
     teaching_model: "mistral-large-latest",
     quick_model: "mistral-small-latest",
+    reads_pictures: true,
 };
 
 pub const DEEPSEEK: Service = Service {
@@ -64,6 +72,7 @@ pub const DEEPSEEK: Service = Service {
     check_path: "/models",
     teaching_model: "deepseek-v4-pro",
     quick_model: "deepseek-flash",
+    reads_pictures: false,
 };
 
 pub const XAI: Service = Service {
@@ -72,6 +81,7 @@ pub const XAI: Service = Service {
     check_path: "/models",
     teaching_model: "grok-4.7",
     quick_model: "grok-4.3",
+    reads_pictures: true,
 };
 
 pub const GROQ: Service = Service {
@@ -80,6 +90,7 @@ pub const GROQ: Service = Service {
     check_path: "/models",
     teaching_model: "openai/gpt-oss-120b",
     quick_model: "openai/gpt-oss-20b",
+    reads_pictures: false,
 };
 
 pub const OPENROUTER: Service = Service {
@@ -88,6 +99,7 @@ pub const OPENROUTER: Service = Service {
     check_path: "/key",
     teaching_model: "~anthropic/claude-opus-latest",
     quick_model: "~anthropic/claude-haiku-latest",
+    reads_pictures: true,
 };
 
 impl Service {
@@ -107,6 +119,7 @@ impl Service {
             &self.protocol.headers(key),
             model,
             request,
+            &toolbox.tools(self.reads_pictures),
             toolbox,
         )
     }
@@ -124,6 +137,7 @@ pub fn ask_ollama(request: &Request, toolbox: &Toolbox) -> Result<String, Failur
         &[],
         &model,
         request,
+        &toolbox.tools(false),
         toolbox,
     )
 }
@@ -191,14 +205,14 @@ fn converse(
     headers: &[(&str, String)],
     model: &str,
     request: &Request,
+    tools: &[Tool],
     toolbox: &Toolbox,
 ) -> Result<String, Failure> {
     let url = format!("{url}{}", protocol.path());
     let transcript = request.transcript(toolbox, protocol.earlier_characters())?;
     let mut messages = vec![json!({ "role": "user", "content": transcript })];
-    let tools = toolbox.tools();
     for round in 1..=MAX_ROUNDS {
-        let body = protocol.body(model, request, &messages, &tools, round < MAX_ROUNDS);
+        let body = protocol.body(model, request, &messages, tools, round < MAX_ROUNDS);
         let step = retrying(|| protocol.read(&post(&url, headers, &body)?))?;
         if step.calls.is_empty() {
             return Ok(step.text);
@@ -355,7 +369,7 @@ impl Protocol {
 
     fn results<'a>(
         self,
-        results: impl Iterator<Item = (&'a str, Result<String, String>)>,
+        results: impl Iterator<Item = (&'a str, Result<Output, String>)>,
     ) -> Vec<Value> {
         match self {
             Self::Messages => {
@@ -365,7 +379,7 @@ impl Protocol {
                             "type": "tool_result",
                             "tool_use_id": id,
                             "is_error": result.is_err(),
-                            "content": result.unwrap_or_else(|error| error),
+                            "content": message_content(result),
                         })
                     })
                     .collect();
@@ -376,30 +390,82 @@ impl Protocol {
                     json!({
                         "type": "function_call_output",
                         "call_id": id,
-                        "output": result.unwrap_or_else(|error| format!("Error: {error}")),
+                        "output": response_output(result),
                     })
                 })
                 .collect(),
-            Self::ChatCompletions => results
-                .map(|(id, result)| {
-                    json!({
-                        "role": "tool",
-                        "tool_call_id": id,
-                        "content": result.unwrap_or_else(|error| format!("Error: {error}")),
+            Self::ChatCompletions => {
+                let mut pictures = Vec::new();
+                let mut text_and_pictures = |result: Result<Output, String>| match result {
+                    Ok(Output { text, images }) => {
+                        pictures.extend(images);
+                        text
+                    }
+                    Err(error) => format!("Error: {error}"),
+                };
+                let mut messages: Vec<Value> = results
+                    .map(|(id, result)| {
+                        json!({
+                            "role": "tool",
+                            "tool_call_id": id,
+                            "content": text_and_pictures(result),
+                        })
                     })
-                })
-                .collect(),
+                    .collect();
+                if !pictures.is_empty() {
+                    let parts: Vec<Value> = iter::once(
+                        json!({ "type": "text", "text": "The pictures your tools returned, in order:" }),
+                    )
+                    .chain(pictures.iter().map(|image| {
+                        json!({ "type": "image_url", "image_url": { "url": data_url(image) } })
+                    }))
+                    .collect();
+                    messages.push(json!({ "role": "user", "content": parts }));
+                }
+                messages
+            }
             Self::Ollama => results
                 .map(|(name, result)| {
                     json!({
                         "role": "tool",
                         "tool_name": name,
-                        "content": result.unwrap_or_else(|error| format!("Error: {error}")),
+                        "content": result.map_or_else(
+                            |error| format!("Error: {error}"),
+                            |output| output.text,
+                        ),
                     })
                 })
                 .collect(),
         }
     }
+}
+
+fn data_url(image: &str) -> String {
+    format!("data:{PICTURE_TYPE};base64,{image}")
+}
+
+fn message_content(result: Result<Output, String>) -> Vec<Value> {
+    let Output { text, images } = result.unwrap_or_else(Output::from);
+    iter::once(json!({ "type": "text", "text": text }))
+        .chain(images.iter().map(|image| {
+            json!({
+                "type": "image",
+                "source": { "type": "base64", "media_type": PICTURE_TYPE, "data": image },
+            })
+        }))
+        .collect()
+}
+
+fn response_output(result: Result<Output, String>) -> Vec<Value> {
+    let Output { text, images } =
+        result.unwrap_or_else(|error| Output::from(format!("Error: {error}")));
+    iter::once(json!({ "type": "input_text", "text": text }))
+        .chain(
+            images
+                .iter()
+                .map(|image| json!({ "type": "input_image", "image_url": data_url(image) })),
+        )
+        .collect()
 }
 
 fn read_messages(response: &Value) -> Result<Step, Failure> {

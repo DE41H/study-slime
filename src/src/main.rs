@@ -4,11 +4,14 @@ mod chat;
 mod commands;
 mod database;
 mod download;
+mod graph;
 mod import;
 mod library;
 mod media_type;
 mod merge;
 mod passages;
+mod pictures;
+mod preparing;
 mod providers;
 mod schema;
 mod teaching;
@@ -28,11 +31,14 @@ struct OnlyCopy(#[expect(dead_code)] File);
 
 fn serve_tools(mut arguments: env::Args) -> Result<(), Box<dyn Error>> {
     let database = arguments.next().ok_or("missing the database path")?.into();
-    let exchange_id = arguments.next().ok_or("missing the exchange id")?.parse()?;
-    Ok(providers::mcp::serve(&tools::Toolbox {
-        database,
-        exchange_id: Some(exchange_id),
-    })?)
+    let kind = arguments.next().ok_or("missing the kind of job")?;
+    let id = arguments.next().ok_or("missing the id")?.parse()?;
+    let job = match kind.as_str() {
+        "chat" => tools::Job::Chat(id),
+        "notes" => tools::Job::Preparing(id),
+        _ => return Err("unknown kind of job".into()),
+    };
+    Ok(providers::mcp::serve(&tools::Toolbox { database, job })?)
 }
 
 fn run_app() -> tauri::Result<()> {
@@ -58,6 +64,7 @@ fn run_app() -> tauri::Result<()> {
                 let mut connection = database::open(&path)?;
                 database::update_tables(&mut connection)?;
                 chat::fail_interrupted(&mut connection)?;
+                pictures::clear(&mut connection)?;
                 Ok(())
             };
             prepare().map_err(|database::Problem(error)| error)?;
@@ -76,6 +83,11 @@ fn run_app() -> tauri::Result<()> {
             commands::resource_content,
             commands::index_resource,
             commands::remove_resource,
+            commands::wanted_picture,
+            commands::save_picture,
+            commands::make_notes,
+            commands::pause_notes,
+            commands::prepare_next,
             commands::add_suggestion,
             commands::choose_folder,
             commands::scan_folder,

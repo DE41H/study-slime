@@ -15,6 +15,8 @@ use crate::{
     download, import,
     library::{self, LARGEST_RESOURCE, Library, NewResource},
     media_type, passages,
+    pictures::{self, Picture, Wanted},
+    preparing,
     providers::{self, PROVIDERS, Router},
 };
 
@@ -75,7 +77,7 @@ pub async fn edit_note(
 #[tauri::command]
 pub async fn mark_known(database: State<'_, DatabasePath>, note_id: i32) -> Result<(), Problem> {
     with_database(database, move |connection| {
-        library::mark_known(connection, note_id)
+        library::set_mastery(connection, note_id, "known")
     })
     .await
 }
@@ -161,6 +163,56 @@ pub async fn remove_resource(
         library::remove_resource(connection, resource_id)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn wanted_picture(database: State<'_, DatabasePath>) -> Result<Option<Wanted>, Problem> {
+    with_database(database, |connection| Ok(pictures::wanted(connection)?)).await
+}
+
+#[tauri::command]
+pub async fn save_picture(
+    database: State<'_, DatabasePath>,
+    wanted: Wanted,
+    picture: Picture,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        Ok(pictures::save(connection, &wanted, &picture)?)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn make_notes(
+    database: State<'_, DatabasePath>,
+    resource_id: i32,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        preparing::start(connection, resource_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn pause_notes(
+    database: State<'_, DatabasePath>,
+    resource_id: i32,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        Ok(preparing::pause(connection, resource_id, None)?)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn prepare_next(
+    app: AppHandle,
+    database: State<'_, DatabasePath>,
+) -> Result<(), Problem> {
+    let path = database.0.clone();
+    spawn_blocking(move || preparing::prepare_next(path, &app.state::<Router>()))
+        .await
+        .map_err(|error| stopped(&error))?
 }
 
 #[tauri::command]

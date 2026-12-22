@@ -42,6 +42,8 @@ export const startingStudy: StudyState = {
   subjects: [],
   notes: [],
   resources: [],
+  noteResources: [],
+  preparations: [],
   sessions: [],
   suggestions: [],
   agents: [],

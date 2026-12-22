@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { backend, messageOf } from "./backend";
 import { type Resource, itemById } from "./library";
 import { kindOf } from "./mediaType";
+import { ResourceNotes } from "./ResourceNotes";
 import { SubjectLink } from "./SubjectLink";
 import { textOf } from "./textOf";
 import { useStudy } from "./useStudy";
@@ -72,12 +73,17 @@ export function ResourcePage() {
         <h1>{resource.name}</h1>
         {resource.addedBy === "agent" && <small>Found by your agent</small>}
         {resource.reading === "unreadable" && (
-          <small>Your agents can’t read this file.</small>
+          <small>
+            {kind === "pdf" || kind === "image"
+              ? "No text in this file. Your agents look at its pages as pictures."
+              : "Your agents can’t read this file."}
+          </small>
         )}
         <button type="button" onClick={remove}>
           Remove
         </button>
       </header>
+      <ResourceNotes resource={resource} />
       {kind === "other" ? (
         <p className="empty">This type of file can’t be shown here.</p>
       ) : (

@@ -2,6 +2,7 @@ import { type ChangeEvent, useCallback, useEffect, useState } from "react";
 import { itemById } from "./library";
 import { MarkKnown } from "./MarkKnown";
 import { Markdown } from "./Markdown";
+import { NoteSources } from "./NoteSources";
 import { SubjectLink } from "./SubjectLink";
 import { useStudy } from "./useStudy";
 
@@ -36,6 +37,7 @@ export function NotePage() {
           {isEditing ? "Done" : "Edit"}
         </button>
       </header>
+      <NoteSources noteId={note.id} />
       {isEditing ? (
         <textarea
           aria-label={note.name}
