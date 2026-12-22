@@ -3,10 +3,8 @@
 install:
 	bun install --cwd ui
 
-dev:
-	$(MAKE) install
+dev: install
 	bun run --cwd ui tauri dev
 
-build:
-	$(MAKE) install
+build: install
 	bun run --cwd ui tauri build
