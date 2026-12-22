@@ -5,12 +5,10 @@ import { PageLink } from "./PageLink";
 import { useStudy } from "./useStudy";
 
 export function SubjectsPage() {
-  const { state, dispatch } = useStudy();
+  const { state, actions } = useStudy();
   const add = useCallback(
-    (name: string) => {
-      dispatch({ type: "addSubject", name });
-    },
-    [dispatch],
+    async (name: string) => actions.addSubject(name),
+    [actions],
   );
 
   return (

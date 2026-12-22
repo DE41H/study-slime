@@ -28,7 +28,7 @@ Students never pick an agent. Routing rules choose one for each message, from th
 3. **Retries:** if a request fails, retry briefly, then move to the next best model.
 4. **Failure:** if every provider fails, say so in the chat and keep the message so it can be sent again.
 
-Each reply names the agent that wrote it. None of this is built yet: for now the first provider in the list is always used, and replies are samples.
+Each reply names the agent that wrote it. The details are under [Making it real](#making-it-real).
 
 ### Look
 
@@ -52,24 +52,55 @@ These were not specified, so change them if they are wrong.
 - The graph physics is our own code, to avoid adding a package. It compares every pair of notes, so it may slow down with many hundreds of them.
 - The window buttons use Tauri's built-in global API, also to avoid adding a package.
 
-### Temporary parts
+### Making it real
 
-Only the interface exists. Everything standing in for a real feature has a comment starting with `TEMPORARY`, an exception to the no-comments rule in [RULES.md](RULES.md). To list them, run `grep -rn TEMPORARY ui/src`.
+Decided on 2026-12-22, when the sample data was replaced.
 
-- Sample subjects, notes, resources, sessions and agent replies are in `ui/src/temporary/`.
-- Added AI providers don't connect to anything, and can't find resources yet. API keys are only held in memory until the app closes.
-- A chat is matched to a subject by looking for the names of subjects and notes in the question. The agent should decide this once it is connected.
-- The Markdown display covers only headings, lists, bold, code and note links.
-- Nothing is saved when the app closes, including added files.
+**Storage**
+
+- Everything is kept in the SQLite database, including the contents of added files. Removing a resource deletes its contents too.
+- The first tables, for handouts, concepts and lessons, were never used, so a migration replaced them with subjects, notes, resources, passages, sessions, exchanges and agents.
+- The interface reads the text of each added file and saves it as searchable passages. PDFs, web pages and plain text can be read. Other files, and scanned PDFs without text, can be opened but not searched by agents.
+- The knowledge graph is the notes and the links between them. It has no tables of its own.
+
+**Providers**
+
+- API keys are kept in the system keychain, never in the database. Only the last four characters are saved, to tell keys apart. Without a keychain, a key can't be added.
+- Adding a provider checks the key, or that the tool is installed and signed in, before saving it.
+- Claude Code and Codex run as the student's own installed and signed-in copies. StudySlime never sees their sign-in.
+- Agents work through the same tools whichever provider they use. Claude Code and Codex reach them by starting StudySlime with `serve-tools`, which speaks the Model Context Protocol.
+- Each API provider's teaching and fast models are named in `src/src/providers/api.rs`, so they need updating when a provider retires one. Claude Code follows its own newest Opus and Haiku, Codex uses its default model, and Ollama uses the largest or smallest installed model that can use tools.
+- OpenAI is reached through its Responses API, Claude through its Messages API, and the rest through the chat completions format they share.
+- The earlier messages in a chat are sent as one transcript, so any provider can take over a chat from another.
+- If Claude's API declines a message, Anthropic's own default fallback model is allowed to answer it.
+
+**Routing**
+
+- Claude Code, Codex and Ollama are tried before any provider with an API key, to keep costs down. Within each group, the best fit goes first.
+- A short follow-up in a chat gets the provider's fast model. Everything else gets its teaching model.
+- A temporary error is retried twice, briefly, before moving to the next provider.
+- Most providers don't report their remaining usage, so it is learned from their errors. A rate-limited provider rests for as long as it asks, or one minute. One that is out of credit rests for an hour. Rests are forgotten when the app closes.
+- If every provider fails, or the app closes before an answer, the message stays in the chat with the reason and a **Try again** button.
+
+**Teaching**
+
+- Quizzes and lesson order from the PRD are part of the agents' instructions, not separate screens. Agents teach prerequisites first, set a few hard questions, and mark a note as known once the student answers well. Students can still mark one themselves.
+- Agents wrap technical terms as `{{term}}`. The app underlines them, and clicking one asks "What’s this?" in the chat. This replaces the PRD's "I don't know this term" button.
+- Agents can add notes, and change part of one, but can't delete them.
+- Agents find resources by adding a web address, which the app downloads. Only public `https` addresses are allowed, up to 50 MB.
+- The agent files a general chat into an existing subject. To move a chat, drag it in the chat list onto a subject or **General**. Its notes stay where they are, and agents never move a chat the student has placed. There is no way to move one with the keyboard yet.
+
+**Packages**
+
+- `ureq` makes the web requests, `keyring` reaches the system keychain, and `serde` and `serde_json` read and write JSON. `pdfjs-dist` reads PDFs, and `react-markdown` with `remark-gfm` displays notes and replies.
+- Formulas have no package of their own, so agents write them in plain text.
+
+**Icon**
+
+- The app icon is a green slime, drawn in `src/icons/icon.svg`. To change it, edit that file and run `bun run --cwd ui tauri icon src/icons/icon.svg`.
 
 ### Still to decide
 
-- **Routing details:** which models suit which messages, how many retries to allow, and how to read the remaining usage, since not every provider reports it.
-- **API keys:** where to store them safely, such as the system keychain.
-- **Wrongly placed chats:** there is no way yet to move a chat out of a subject.
-- **App icon:** the icon is still the default Tauri logo. Running `tauri icon` on a new image replaces every size, and the sidebar uses the same file.
-- **PRD scope:** the PRD lists several courses in one graph, an Obsidian-style notes store and local agents (Claude Code or Codex) as out of scope or a stretch goal. This design includes them, so the PRD needs updating.
-- **Database:** the tables have no subjects, resources, agents or sessions.
-- **Quiz:** the PRD marks a concept as known only after hard questions. This design has no quiz, so "known" is the student's own claim.
-- **"I don't know this term":** the PRD measures success by how often this is used, and this design has no button for it.
-- **Handout upload:** the PRD builds the lesson order from a handout. Here a handout is only a resource.
+- **PRD scope:** the PRD still lists several courses in one graph, a notes store and local agents as out of scope. This file is the one to follow.
+- **Formulas:** whether to add a package that displays LaTeX.
+- **Measuring success:** "What’s this?" clicks are saved as ordinary messages, but nothing counts them yet.

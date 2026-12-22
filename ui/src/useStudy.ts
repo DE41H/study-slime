@@ -1,9 +1,11 @@
 import { type ActionDispatch, createContext, use } from "react";
 import type { StudyAction, StudyState } from "./study";
+import type { StudyActions } from "./StudyActions";
 
 interface Study {
   state: StudyState;
   dispatch: ActionDispatch<[StudyAction]>;
+  actions: StudyActions;
 }
 
 export const StudyContext = createContext<Study | undefined>(undefined);

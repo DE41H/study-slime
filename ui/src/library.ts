@@ -1,38 +1,40 @@
 export type Mastery = "learning" | "known";
 
 export interface Subject {
-  id: string;
+  id: number;
   name: string;
 }
 
 export interface Note {
-  id: string;
-  subjectId: string;
+  id: number;
+  subjectId: number;
   name: string;
   text: string;
   mastery: Mastery;
 }
 
 export interface Resource {
-  id: string;
-  subjectId: string;
+  id: number;
+  subjectId: number;
   name: string;
-  addedBy: string;
-  file?: File;
+  mediaType: string;
+  addedBy: "you" | "agent";
+  reading: "waiting" | "read" | "unreadable";
 }
 
 export interface Exchange {
-  id: string;
+  id: number;
   question: string;
-  agentName: string;
-  answer: string;
-  noteId?: string | undefined;
-  addedToSubjectId?: string | undefined;
+  agentName: string | null;
+  answer: string | null;
+  error: string | null;
+  noteId: number | null;
+  addedToSubjectId: number | null;
 }
 
 export interface Session {
-  id: string;
-  subjectId?: string | undefined;
+  id: number;
+  subjectId: number | null;
   name: string;
   exchanges: Exchange[];
 }
@@ -40,12 +42,27 @@ export interface Session {
 export interface Agent {
   id: string;
   name: string;
-  apiKey?: string;
+  keyEnding: string | null;
 }
 
-export function itemById<Item extends { id: string }>(
+export interface Provider {
+  id: string;
+  name: string;
+  needsKey: boolean;
+}
+
+export interface Library {
+  subjects: Subject[];
+  notes: Note[];
+  resources: Resource[];
+  sessions: Session[];
+  agents: Agent[];
+  providers: Provider[];
+}
+
+export function itemById<Item extends { id: number }>(
   items: Item[],
-  id: string | undefined,
+  id: number | undefined,
 ): Item {
   const item = items.find((candidate) => candidate.id === id);
   if (!item) {
@@ -54,12 +71,25 @@ export function itemById<Item extends { id: string }>(
   return item;
 }
 
-export function noteNamed(notes: Note[], name: string): Note | undefined {
-  return notes.find((note) => note.name === name);
+export function isWaiting({ exchanges }: Session): boolean {
+  return exchanges.some(({ answer, error }) => answer === null && error === null);
 }
 
-export function linkedNoteIds(note: Note, notes: Note[]): string[] {
-  const names = [...note.text.matchAll(/\[\[(.+?)\]\]/gu)].map(([, name = ""]) => name);
-  const ids = names.flatMap((name) => noteNamed(notes, name)?.id ?? []);
+export function noteNamed(
+  notes: Note[],
+  name: string,
+  subjectId: number | null,
+): Note | undefined {
+  const named = notes.filter(
+    (note) => note.name.toLowerCase() === name.trim().toLowerCase(),
+  );
+  return named.find((note) => note.subjectId === subjectId) ?? named[0];
+}
+
+export function linkedNoteIds(note: Note, notes: Note[]): number[] {
+  const prose = note.text.replaceAll(/```[\s\S]*?```|`[^`\n]*`/gu, "");
+  const ids = [...prose.matchAll(/\[\[(.+?)\]\]/gu)].flatMap(
+    ([, name = ""]) => noteNamed(notes, name, note.subjectId)?.id ?? [],
+  );
   return [...new Set(ids)].filter((id) => id !== note.id);
 }

@@ -1,29 +1,23 @@
 import { type ChangeEvent, useCallback, useState } from "react";
 import { AddDialog } from "./AddDialog";
 import type { Agent } from "./library";
-import { providers } from "./providers";
 import { useStudy } from "./useStudy";
 
-function agentDetail({ id, apiKey }: Agent): string {
-  if (apiKey !== undefined) {
-    return `API key ending in ${apiKey.slice(-4)}`;
-  }
-  return providers.some((provider) => provider.id === id)
-    ? "Runs on this computer"
-    : "Sample replies";
-}
-
 function AgentRow({ agent }: { agent: Agent }) {
-  const { dispatch } = useStudy();
+  const { actions } = useStudy();
   const remove = useCallback(() => {
-    dispatch({ type: "removeAgent", agentId: agent.id });
-  }, [dispatch, agent.id]);
+    void actions.removeAgent(agent.id);
+  }, [actions, agent.id]);
 
   return (
     <li className="agent">
       <span>
         {agent.name}
-        <small>{agentDetail(agent)}</small>
+        <small>
+          {agent.keyEnding === null
+            ? "Runs on this computer"
+            : `API key ending in ${agent.keyEnding}`}
+        </small>
       </span>
       <button
         type="button"
@@ -38,6 +32,7 @@ function AgentRow({ agent }: { agent: Agent }) {
 }
 
 function ProviderFields() {
+  const { providers } = useStudy().state;
   const [providerId, setProviderId] = useState(providers[0]?.id);
   const choose = useCallback(({ target }: ChangeEvent<HTMLSelectElement>) => {
     setProviderId(target.value);
@@ -57,37 +52,35 @@ function ProviderFields() {
         </select>
       </label>
       {needsKey ? (
-        <label>
-          API key
-          <input type="password" name="apiKey" autoComplete="off" minLength={12} required />
-        </label>
+        <>
+          <label>
+            API key
+            <input type="password" name="apiKey" autoComplete="off" minLength={12} required />
+          </label>
+          <small>Your key is kept in this computer’s system keychain.</small>
+        </>
       ) : (
         <p>Runs on this computer. No API key needed.</p>
       )}
-      {/* TEMPORARY, for display only: connecting a provider and storing its key safely are not built. */}
-      <small>
-        Sample replies only for now.
-        {needsKey && " Your key is forgotten when the app closes."}
-      </small>
     </>
   );
 }
 
 export function SettingsPage() {
-  const { state, dispatch } = useStudy();
+  const { state, actions } = useStudy();
   const add = useCallback(
-    (fields: FormData) => {
-      const provider = providers.find(({ id }) => id === fields.get("provider"));
+    async (fields: FormData) => {
+      const providerId = fields.get("provider");
       const apiKey = fields.get("apiKey");
-      if (provider) {
-        const agent = { id: provider.id, name: provider.name };
-        dispatch({
-          type: "addAgent",
-          agent: typeof apiKey === "string" ? { ...agent, apiKey: apiKey.trim() } : agent,
-        });
+      if (typeof providerId !== "string") {
+        throw new TypeError("Choose a provider.");
       }
+      await actions.addAgent(
+        providerId,
+        typeof apiKey === "string" ? apiKey.trim() : null,
+      );
     },
-    [dispatch],
+    [actions],
   );
 
   return (
@@ -98,7 +91,7 @@ export function SettingsPage() {
       <section>
         <header>
           <h2>AI providers</h2>
-          <AddDialog label="Add AI provider" onAdd={add}>
+          <AddDialog label="Add AI provider" busyLabel="Checking…" onAdd={add}>
             <ProviderFields />
           </AddDialog>
         </header>

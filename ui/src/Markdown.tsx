@@ -1,9 +1,16 @@
+import type { ComponentProps } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { noteNamed } from "./library";
 import { PageLink } from "./PageLink";
+import { openSubjectId } from "./study";
+import { studyMarks } from "./studyMarks";
+import { Term } from "./Term";
 import { useStudy } from "./useStudy";
 
 function NoteLink({ name }: { name: string }) {
-  const note = noteNamed(useStudy().state.notes, name);
+  const { state } = useStudy();
+  const note = noteNamed(state.notes, name, openSubjectId(state));
 
   return note ? (
     <PageLink to="note" id={note.id} className="link">
@@ -14,66 +21,54 @@ function NoteLink({ name }: { name: string }) {
   );
 }
 
-function Inline({ text }: { text: string }) {
-  return [...text.matchAll(/\*\*.+?\*\*|`.+?`|\[\[.+?\]\]|[^*`[]+|./gu)].map(
-    ({ 0: token, index }) => {
-      if (/^\*\*.+\*\*$/u.test(token)) {
-        return <strong key={index}>{token.slice(2, -2)}</strong>;
-      }
-      if (/^`.+`$/u.test(token)) {
-        return <code key={index}>{token.slice(1, -1)}</code>;
-      }
-      return token.startsWith("[[") ? (
-        <NoteLink key={index} name={token.slice(2, -2)} />
-      ) : (
-        token
-      );
-    },
-  );
-}
-
-function Block({ text }: { text: string }) {
-  if (text.startsWith("```")) {
-    return (
-      <pre>
-        <code>{text.replaceAll(/^```.*\n|\n```$/gu, "")}</code>
-      </pre>
-    );
-  }
-  if (text.startsWith("- ")) {
-    return (
-      <ul>
-        {[...text.matchAll(/^.+$/gmu)].map(({ 0: item, index }) => (
-          <li key={index}>
-            <Inline text={item.replace(/^- /u, "")} />
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  if (text.startsWith("# ")) {
-    return <h2>{text.slice(2)}</h2>;
-  }
-  return text.startsWith("## ") ? (
-    <h3>{text.slice(3)}</h3>
+function StudyMark({ name, value }: ComponentProps<"button">) {
+  return name === "note" ? (
+    <NoteLink name={String(value)} />
   ) : (
-    <p>
-      <Inline text={text} />
-    </p>
+    <Term name={String(value)} />
   );
 }
 
-// TEMPORARY, for display only: covers just the Markdown used by the sample notes.
-// Replace it with a Markdown library once agents write the notes.
+function WebLink({ href = "", children }: ComponentProps<"a">) {
+  const isAddressShown =
+    href === "" || href.startsWith("#") || (typeof children === "string" && href.endsWith(children));
+
+  return (
+    <>
+      {children}
+      {!isAddressShown && <small> ({href})</small>}
+    </>
+  );
+}
+
+function ImageText({ alt }: ComponentProps<"img">) {
+  return alt;
+}
+
+function LineBreak() {
+  return null;
+}
+
+const plugins = [remarkGfm, studyMarks];
+
+const components: Components = {
+  h1: "h2",
+  h2: "h3",
+  h4: "h3",
+  h5: "h3",
+  h6: "h3",
+  a: WebLink,
+  img: ImageText,
+  br: LineBreak,
+  button: StudyMark,
+};
+
 export function Markdown({ text }: { text: string }) {
   return (
     <div className="markdown">
-      {[...text.matchAll(/```[\s\S]*?```|(?:(?!\n\n|```)[\s\S])+/gu)]
-        .map(({ 0: block, index }) => ({ block: block.trim(), index }))
-        .filter(({ block }) => block !== "")
-        .map(({ block, index }) => (
-          <Block key={index} text={block} />
-        ))}
+      <ReactMarkdown remarkPlugins={plugins} components={components}>
+        {text}
+      </ReactMarkdown>
     </div>
   );
 }

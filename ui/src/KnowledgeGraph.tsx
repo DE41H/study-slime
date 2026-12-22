@@ -1,8 +1,9 @@
 import { type MouseEvent, useCallback, useMemo, useState } from "react";
-import { GraphMotion } from "./GraphMotion";
+import type { GraphMotion } from "./GraphMotion";
 import { Icon } from "./Icon";
 import { type Mastery, type Note, linkedNoteIds } from "./library";
 import type { Link } from "./physics";
+import { useGraphMotion } from "./useGraphMotion";
 import { useStudy } from "./useStudy";
 
 const legend: Record<Mastery, string> = {
@@ -15,7 +16,7 @@ interface GraphNodeProps {
   linkCount: number;
   isActive: boolean;
   isDimmed: boolean;
-  onActive: (noteId: string) => void;
+  onActive: (noteId: number | null) => void;
 }
 
 function GraphNode({ note, linkCount, isActive, isDimmed, onActive }: GraphNodeProps) {
@@ -25,7 +26,7 @@ function GraphNode({ note, linkCount, isActive, isDimmed, onActive }: GraphNodeP
     onActive(note.id);
   }, [onActive, note.id]);
   const deactivate = useCallback(() => {
-    onActive("");
+    onActive(null);
   }, [onActive]);
   const open = useCallback(
     (event: MouseEvent) => {
@@ -38,7 +39,7 @@ function GraphNode({ note, linkCount, isActive, isDimmed, onActive }: GraphNodeP
   return (
     <a
       className="node"
-      id={note.id}
+      id={String(note.id)}
       href={`#${note.id}`}
       aria-label={`${note.name}, ${legend[note.mastery]}`}
       data-mastery={note.mastery}
@@ -103,21 +104,10 @@ function linksBetween(notes: Note[]): Link[] {
 }
 
 export function KnowledgeGraph({ notes }: { notes: Note[] }) {
-  const [activeId, setActiveId] = useState("");
-  const [motion, setMotion] = useState<GraphMotion>();
+  const [activeId, setActiveId] = useState<number | null>(null);
   const links = useMemo(() => linksBetween(notes), [notes]);
-  const start = useCallback(
-    (svg: SVGSVGElement | null) => {
-      const nodes = notes.map(({ id, subjectId }) => ({ id, group: subjectId }));
-      const started = svg ? new GraphMotion(svg, nodes, links) : undefined;
-      setMotion(started);
-      return () => {
-        started?.stop();
-      };
-    },
-    [notes, links],
-  );
-  const linksOf = (id: string) =>
+  const { motion, start } = useGraphMotion(notes, links);
+  const linksOf = (id: number | null) =>
     links.filter(([from, to]) => from === id || to === id);
   const near = new Set([activeId, ...linksOf(activeId).flat()]);
 
@@ -129,7 +119,7 @@ export function KnowledgeGraph({ notes }: { notes: Note[] }) {
             <line
               key={`${from} ${to}`}
               data-active={from === activeId || to === activeId}
-              data-dimmed={activeId !== "" && from !== activeId && to !== activeId}
+              data-dimmed={activeId !== null && from !== activeId && to !== activeId}
             />
           ))}
           {notes.map((note) => (
@@ -138,7 +128,7 @@ export function KnowledgeGraph({ notes }: { notes: Note[] }) {
               note={note}
               linkCount={linksOf(note.id).length}
               isActive={note.id === activeId}
-              isDimmed={activeId !== "" && !near.has(note.id)}
+              isDimmed={activeId !== null && !near.has(note.id)}
               onActive={setActiveId}
             />
           ))}

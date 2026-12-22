@@ -1,0 +1,271 @@
+use std::path::PathBuf;
+
+use diesel::SqliteConnection;
+use serde_json::from_value;
+use tauri::{
+    AppHandle, Manager, State, Url,
+    async_runtime::spawn_blocking,
+    ipc::{InvokeBody, Request, Response},
+};
+
+use crate::{
+    chat::{self, Answering, Asked},
+    database::{self, Problem},
+    library::{self, LARGEST_RESOURCE, Library, NewResource},
+    passages,
+    providers::{self, PROVIDERS, Router},
+};
+
+pub struct DatabasePath(pub PathBuf);
+
+fn stopped(error: &tauri::Error) -> Problem {
+    format!("Something went wrong inside StudySlime. Try again. ({error})").into()
+}
+
+async fn with_database<T: Send + 'static>(
+    database: State<'_, DatabasePath>,
+    work: impl FnOnce(&mut SqliteConnection) -> Result<T, Problem> + Send + 'static,
+) -> Result<T, Problem> {
+    let path = database.0.clone();
+    spawn_blocking(move || work(&mut database::open(&path)?))
+        .await
+        .map_err(|error| stopped(&error))?
+}
+
+#[tauri::command]
+pub async fn load(database: State<'_, DatabasePath>) -> Result<Library, Problem> {
+    with_database(database, library::load).await
+}
+
+#[tauri::command]
+pub async fn add_subject(database: State<'_, DatabasePath>, name: String) -> Result<i32, Problem> {
+    with_database(database, move |connection| {
+        library::add_subject(connection, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn add_note(
+    database: State<'_, DatabasePath>,
+    subject_id: i32,
+    name: String,
+) -> Result<i32, Problem> {
+    with_database(database, move |connection| {
+        library::add_note(connection, subject_id, &name, "")
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn edit_note(
+    database: State<'_, DatabasePath>,
+    note_id: i32,
+    text: String,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        library::edit_note(connection, note_id, &text)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mark_known(database: State<'_, DatabasePath>, note_id: i32) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        library::mark_known(connection, note_id)
+    })
+    .await
+}
+
+fn header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str, Problem> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| format!("The file arrived without its {name}. Add it again.").into())
+}
+
+fn decoded(name: &str) -> Result<String, Problem> {
+    Url::parse(&format!("file:?name={name}"))
+        .ok()
+        .and_then(|url| url.query_pairs().next().map(|(_, name)| name.into_owned()))
+        .ok_or_else(|| "The file's name can't be read. Rename it and add it again.".into())
+}
+
+#[tauri::command]
+pub async fn add_resource(
+    database: State<'_, DatabasePath>,
+    request: Request<'_>,
+) -> Result<i32, Problem> {
+    let subject_id = header(&request, "subject-id")?
+        .parse()
+        .map_err(|_| "That subject doesn't exist. Choose one from your subjects.")?;
+    let name = decoded(header(&request, "name")?)?;
+    let media_type = header(&request, "media-type")?.to_owned();
+    let content = match request.body() {
+        InvokeBody::Raw(content) if content.len() > LARGEST_RESOURCE => {
+            return Err(format!("{name} is larger than 50 MB. Choose a smaller file.").into());
+        }
+        InvokeBody::Raw(content) => content.clone(),
+        InvokeBody::Json(content) => from_value(content.clone())
+            .map_err(|_| format!("{name} didn't arrive in one piece. Add it again."))?,
+    };
+    with_database(database, move |connection| {
+        library::add_resource(
+            connection,
+            &NewResource {
+                subject_id,
+                name: &name,
+                media_type: &media_type,
+                added_by: "you",
+                content: &content,
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn resource_content(
+    database: State<'_, DatabasePath>,
+    resource_id: i32,
+) -> Result<Response, Problem> {
+    with_database(database, move |connection| {
+        library::resource_content(connection, resource_id)
+    })
+    .await
+    .map(Response::new)
+}
+
+#[tauri::command]
+pub async fn index_resource(
+    database: State<'_, DatabasePath>,
+    resource_id: i32,
+    pages: Vec<String>,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        passages::index(connection, resource_id, &pages)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_resource(
+    database: State<'_, DatabasePath>,
+    resource_id: i32,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        library::remove_resource(connection, resource_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ask(
+    database: State<'_, DatabasePath>,
+    session_id: Option<i32>,
+    subject_id: Option<i32>,
+    question: String,
+) -> Result<Asked, Problem> {
+    with_database(database, move |connection| {
+        chat::ask(connection, session_id, subject_id, &question)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn answer(
+    app: AppHandle,
+    database: State<'_, DatabasePath>,
+    exchange_id: i32,
+) -> Result<(), Problem> {
+    let path = database.0.clone();
+    let answered = spawn_blocking(move || {
+        chat::answer(
+            path,
+            &app.state::<Answering>(),
+            &app.state::<Router>(),
+            exchange_id,
+        )
+    })
+    .await;
+    match answered {
+        Ok(result) => result,
+        Err(error) => {
+            with_database(database, move |connection| {
+                Ok(chat::save_error(
+                    connection,
+                    exchange_id,
+                    &stopped(&error).0,
+                )?)
+            })
+            .await
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn retry(database: State<'_, DatabasePath>, exchange_id: i32) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        chat::retry(connection, exchange_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn move_session(
+    database: State<'_, DatabasePath>,
+    session_id: i32,
+    subject_id: Option<i32>,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        chat::move_session(connection, session_id, subject_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn add_agent(
+    database: State<'_, DatabasePath>,
+    provider_id: String,
+    api_key: Option<String>,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        let provider = PROVIDERS
+            .iter()
+            .find(|provider| provider.id == provider_id)
+            .ok_or("StudySlime doesn't know that provider. Choose one from the list.")?;
+        let key = api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|key| provider.needs_key && !key.is_empty());
+        if provider.needs_key && key.is_none() {
+            return Err(format!("Enter your {} API key.", provider.name).into());
+        }
+        providers::connect(provider.id, key)?;
+        let ending = key.map(|key| {
+            let hidden = key.chars().count().saturating_sub(4);
+            key.chars().skip(hidden).collect::<String>()
+        });
+        library::save_agent(connection, provider.id, ending.as_deref()).map_err(|error| {
+            format!(
+                "{} connected, but StudySlime couldn't save it to your list. Add it again. ({error})",
+                provider.name
+            )
+            .into()
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_agent(
+    database: State<'_, DatabasePath>,
+    provider_id: String,
+) -> Result<(), Problem> {
+    with_database(database, move |connection| {
+        providers::disconnect(&provider_id)?;
+        Ok(library::remove_agent(connection, &provider_id)?)
+    })
+    .await
+}

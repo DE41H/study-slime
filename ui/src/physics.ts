@@ -4,14 +4,14 @@ export interface Point {
 }
 
 export interface Body extends Point {
-  id: string;
-  group: string;
+  id: number;
+  group: number;
   speedX: number;
   speedY: number;
   isHeld: boolean;
 }
 
-export type Link = readonly [from: string, to: string];
+export type Link = readonly [from: number, to: number];
 
 const linkLength = 48;
 const linkPull = 0.2;
@@ -22,7 +22,7 @@ const glide = 0.4;
 const settlingSteps = 500;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-function placeBodies(nodes: { id: string; group: string }[]): Body[] {
+function placeBodies(nodes: { id: number; group: number }[]): Body[] {
   const groups = [...new Set(nodes.map(({ group }) => group))];
   return nodes.map(({ id, group }, index) => {
     const groupAngle = (groups.indexOf(group) / groups.length) * 2 * Math.PI;
@@ -40,7 +40,7 @@ function placeBodies(nodes: { id: string; group: string }[]): Body[] {
   });
 }
 
-function pullLinks(bodies: Map<string, Body>, links: Link[], heat: number) {
+function pullLinks(bodies: Map<number, Body>, links: Link[], heat: number) {
   for (const [from, to] of links) {
     const start = bodies.get(from);
     const end = bodies.get(to);
@@ -84,7 +84,7 @@ function clumpGroups(bodies: Body[], heat: number) {
 }
 
 export function moveBodies(
-  bodies: Map<string, Body>,
+  bodies: Map<number, Body>,
   links: Link[],
   heat: number,
   frames: number,
@@ -105,9 +105,9 @@ export function moveBodies(
 }
 
 export function restingBodies(
-  nodes: { id: string; group: string }[],
+  nodes: { id: number; group: number }[],
   links: Link[],
-): Map<string, Body> {
+): Map<number, Body> {
   const bodies = new Map(placeBodies(nodes).map((body) => [body.id, body]));
   for (let step = 0; step < settlingSteps; step += 1) {
     moveBodies(bodies, links, 1, 1);
