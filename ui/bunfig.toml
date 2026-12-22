@@ -1,0 +1,27 @@
+[install]
+exact = true
+auto = "disable"
+linker = "isolated"
+hoist = false
+ignoreScripts = true
+minimumReleaseAge = 259200
+
+[run]
+shell = "bun"
+
+[lint]
+typeAware = true
+maxWarnings = 0
+reportUnusedDisableDirectives = "error"
+
+[lint.categories]
+correctness = "error"
+suspicious = "error"
+pedantic = "error"
+perf = "error"
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-non-null-assertion" = "error"
+"@typescript-eslint/prefer-readonly-parameter-types" = "off"
+"react/react-in-jsx-scope" = "off"
